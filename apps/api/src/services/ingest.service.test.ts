@@ -9,6 +9,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  appRow,
   browserEvent,
   browserIngestContext,
   fake,
@@ -185,6 +186,33 @@ describe('IngestService.ingestServerEvents', () => {
       FIXED_NOW,
     );
     expect(liveFeed.recordApiRequests).toHaveBeenCalledWith(ctx.app, rows);
+  });
+
+  it('drops a blocked route silently: not stored, not counted, not live (ADR 0020)', async () => {
+    const portalCtx = ingestContext({ app: appRow({ slug: 'nexus-portal', base_path: null }) });
+    const kept = serverEvent({ method: 'POST', path: '/api/login' });
+    const blocked = serverEvent({ method: 'POST', path: '/api/assure' });
+    const result = await service.ingestServerEvents(envelope([blocked, kept]), portalCtx, { dryRun: false });
+
+    expect(result).toEqual({ accepted: 1, duplicates: 0, rejected: [], warnings: [] });
+    const [rows] = apiRequests.insertBatch.mock.calls[0]!;
+    expect(rows.map((r) => r.eventId)).toEqual([kept.eventId]);
+    expect(counters.increment.mock.calls[0]?.[0]).toMatchObject({ accepted: 1, rejected: 0 });
+    expect(rejections.increment).not.toHaveBeenCalled();
+    expect(liveFeed.recordApiRequests).toHaveBeenCalledWith(portalCtx.app, rows);
+  });
+
+  it('does not call the repository when the whole batch is blocked', async () => {
+    const portalCtx = ingestContext({ app: appRow({ slug: 'nexus-portal', base_path: null }) });
+    const result = await service.ingestServerEvents(
+      envelope([serverEvent({ method: 'POST', path: '/api/assure' })]),
+      portalCtx,
+      { dryRun: false },
+    );
+
+    expect(result.accepted).toBe(0);
+    expect(apiRequests.insertBatch).not.toHaveBeenCalled();
+    expect(liveFeed.recordApiRequests).not.toHaveBeenCalled();
   });
 
   it('rejects invalid and out-of-window events with their original indexes', async () => {

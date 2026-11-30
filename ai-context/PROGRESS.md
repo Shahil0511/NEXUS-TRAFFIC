@@ -18,6 +18,21 @@ date, what was done, files touched, what's next, known issues.
 
 ---
 
+## 2026-11-30 — Blocked server routes: POST /api/assure of nexus-portal (ADR 0020)
+
+Owner asked to stop storing `POST /api/assure` of `nexus-portal` and to delete what is stored. Collector side only: no
+contract, route, schema, migration or env change.
+
+**Done**
+- `domain/ingest-blocklist.ts` (`BLOCKED_SERVER_ROUTES`, `isBlockedServerRoute`) and its call in
+  `IngestService.prepare` after enrichment: a blocked event is dropped silently (no row, no counter, no live feed).
+- Tests: `ingest-blocklist.test.ts`; two cases in `ingest.service.test.ts`.
+- ADR 0020; `03-code-navigation.md` lists the new file.
+
+**Open**
+- The old rows are deleted by hand by the owner on the production DB (reviewed `SELECT` preview, then `DELETE` in a
+  transaction). Deploy this change FIRST, otherwise new rows keep arriving after the delete.
+
 ## 2026-11-25 — Pages and Features lists without chart panels (B8-5)
 
 The Pages and Features lists open with one sentence instead of two panels above the table, gain a sortable

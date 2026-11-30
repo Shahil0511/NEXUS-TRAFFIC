@@ -4,6 +4,8 @@
  * ingestServerEvents:
  *   ServerEventEnricher.enrichEnvelope ONCE (environment; ADR 0008)
  *   per event: serverEventSchema.safeParse → EventTimeGuard → ServerEventEnricher (→ warnings, PII)
+ *   → isBlockedServerRoute (domain/ingest-blocklist.ts, ADR 0020: a blocked route is dropped silently —
+ *     not stored, not counted as accepted or rejected, no live feed)
  *   → in-batch dedupe by eventId (later copies count as duplicates)
  *   → ApiRequestIngestRepository.insertBatch (unless dryRun)
  *       · isMissingPartition → PartitionRepository.ensure(1, 2) and retry ONCE
@@ -54,6 +56,7 @@ import type { z } from 'zod';
 
 import { isDataError, isMissingPartition, isUnavailable } from '../db/pg-errors';
 import { isWithinBasePath } from '../domain/base-path';
+import { isBlockedServerRoute } from '../domain/ingest-blocklist';
 import { beaconOriginOf, toPiiIncrements, toRejectionIncrements } from '../domain/ingest-diagnostics';
 import type { ApiRequestInsert, WebEventInsert } from '../domain/inserts';
 import type { AppRow } from '../domain/rows';
@@ -257,6 +260,7 @@ export class IngestService {
         return;
       }
       const enriched = this.serverEnricher.enrich(parsed.data, ctx, skew, envelopeInfo.environment);
+      if (isBlockedServerRoute(ctx.app.slug, enriched.row)) return; // ADR 0020: dropped, not stored, not counted
       batch.candidates.push({ index, row: enriched.row, piiFindings: enriched.piiFindings });
       for (const warning of enriched.warnings) batch.warnings.push({ index, ...warning });
     });
