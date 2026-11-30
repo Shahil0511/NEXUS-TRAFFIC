@@ -8,7 +8,8 @@
 #
 # Works from a git checkout AND from an unpacked handoff zip (no .git: the pull is skipped).
 # Steps: preflight → [git pull --ff-only] → docker compose up -d --build --remove-orphans
-#        (migrate runs first; api starts only if it succeeded) → wait for health → smoke checks.
+#        (migrate runs first; api starts only if it succeeded; on a failed `up` the api/web
+#        containers are force-removed and `up` is retried once) → wait for health → smoke checks.
 # Health goes through the ONE published port (edge nginx, NEXUS_PORT in .env — ADR 0004).
 # Migrations are additive, so rolling back the code is safe.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -50,6 +51,37 @@ wait_for() {
   echo "ok  ${url}"
 }
 
+# Stateless app services: their containers hold no data (the database is external), so removing them
+# is always safe. Never list postgres, migrate, pg-backup or edge here.
+STATELESS_SERVICES=(api web)
+
+# Force-removes every container of the stateless services, including the "<hash>_nexus-traffic-api-1"
+# copy a failed recreate leaves behind (compose finds them by label, not by name).
+# Why: 2026-11-30 on the Windows server, Docker failed to stop the old api container during the
+# recreate ("Error while Stopping" → "container name … is already in use"); the deploy and the
+# rollback both died on it and the api stayed down until the stuck container was removed.
+remove_stateless_containers() {
+  local ids
+  ids="$(docker compose ps -a -q "${STATELESS_SERVICES[@]}" || true)"
+  if [ -z "$ids" ]; then
+    echo 'no api/web containers to remove'
+    return 0
+  fi
+  echo "removing api/web containers: $(echo "$ids" | tr '\n' ' ')"
+  # shellcheck disable=SC2086 # one id per word
+  docker rm -f $ids
+}
+
+# `up`, and if it fails once, clear the stateless containers and try exactly once more.
+compose_up() {
+  if docker compose up -d --build --remove-orphans; then
+    return 0
+  fi
+  step 'compose up failed — removing stuck api/web containers and retrying once'
+  remove_stateless_containers
+  docker compose up -d --build --remove-orphans
+}
+
 BASE_URL="http://127.0.0.1:$(nexus_port)/traffic"
 
 step 'Preflight'
@@ -66,7 +98,7 @@ else
 fi
 
 step 'docker compose up -d --build --remove-orphans'
-docker compose up -d --build --remove-orphans
+compose_up
 
 step 'Migration result'
 docker compose ps -a migrate

@@ -18,6 +18,22 @@ date, what was done, files touched, what's next, known issues.
 
 ---
 
+## 2026-11-30 — Deploy: clear stuck api/web containers and retry `up` once
+
+The deploy of 831d94d failed on the Windows server: Docker could not stop the old api container ("Error while
+Stopping" → "container name /nexus-traffic-api-1 is already in use"), the rollback died on the same conflict, and
+`/traffic/api/health` answered 502. Nobody on the team could log in to the server, so the fix ships through CI.
+
+**Done**
+- `scripts/deploy.sh`: `compose_up` — when `docker compose up -d --build` fails, `remove_stateless_containers`
+  force-removes every container of the `api` and `web` services (found by compose labels, so the
+  `<hash>_nexus-traffic-api-1` leftover too) and runs `up` exactly once more. Never touches postgres, migrate,
+  pg-backup or edge. A normal deploy is unchanged.
+
+**Open**
+- If Docker itself is hung, `docker rm -f` fails as well: then someone with server access must restart Docker.
+- The rollback path deploys the PREVIOUS commit's `deploy.sh`, which does not have this retry yet.
+
 ## 2026-11-30 — Blocked server routes: POST /api/assure of nexus-portal (ADR 0020)
 
 Owner asked to stop storing `POST /api/assure` of `nexus-portal` and to delete what is stored. Collector side only: no
