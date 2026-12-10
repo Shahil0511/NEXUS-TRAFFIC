@@ -32,6 +32,7 @@ import { EventTimeGuard } from '../enrichment/event-time.guard';
 import { AppError } from '../errors/app-error';
 import type { Logger } from '../lib/logger';
 import type { LiveFeed } from '../live/live-feed';
+import type { AnonymousHit, AnonymousHitRepository } from '../repositories/anonymous-hit.repository';
 import type { ApiRequestIngestRepository } from '../repositories/api-request-ingest.repository';
 import type { IngestCounterRepository } from '../repositories/ingest-counter.repository';
 import type { IngestRejectionRepository } from '../repositories/ingest-rejection.repository';
@@ -95,6 +96,10 @@ class FakeSsoOutcomes implements Pick<SsoCookieOutcomeRepository, 'increment'> {
   increment = vi.fn(async (_appId: string, _outcome: string, _beaconOrigin: string, _at: Date) => undefined);
 }
 
+class FakeAnonymousHits implements Pick<AnonymousHitRepository, 'increment'> {
+  increment = vi.fn(async (_appId: string, _hits: readonly AnonymousHit[]) => undefined);
+}
+
 const PUBLIC_ORIGIN = 'https://nexus.libas.in';
 
 interface ServiceDeps {
@@ -104,6 +109,7 @@ interface ServiceDeps {
   rejections?: Partial<IngestRejectionRepository>;
   piiDetections?: Partial<PiiDetectionRepository>;
   ssoOutcomes?: Partial<SsoCookieOutcomeRepository>;
+  anonymousHits?: Partial<AnonymousHitRepository>;
   partitions?: Partial<PartitionRepository>;
   liveFeed?: Partial<LiveFeed>;
   logger?: Logger;
@@ -118,6 +124,7 @@ function buildService(deps: ServiceDeps = {}): IngestService {
     fake<IngestRejectionRepository>(deps.rejections ?? new FakeRejections()),
     fake<PiiDetectionRepository>(deps.piiDetections ?? new FakePiiDetections()),
     fake<SsoCookieOutcomeRepository>(deps.ssoOutcomes ?? new FakeSsoOutcomes()),
+    fake<AnonymousHitRepository>(deps.anonymousHits ?? new FakeAnonymousHits()),
     fake<PartitionRepository>(deps.partitions ?? new FakePartitions()),
     testServerEventEnricher(),
     testBrowserEventEnricher(),
@@ -147,6 +154,7 @@ describe('IngestService.ingestServerEvents', () => {
   let liveFeed: FakeLiveFeed;
   let rejections: FakeRejections;
   let piiDetections: FakePiiDetections;
+  let anonymousHits: FakeAnonymousHits;
   let logger: Logger;
   let service: IngestService;
   const ctx = ingestContext();
@@ -159,7 +167,17 @@ describe('IngestService.ingestServerEvents', () => {
     logger = silentLogger();
     rejections = new FakeRejections();
     piiDetections = new FakePiiDetections();
-    service = buildService({ apiRequests, counters, rejections, piiDetections, partitions, liveFeed, logger });
+    anonymousHits = new FakeAnonymousHits();
+    service = buildService({
+      apiRequests,
+      counters,
+      rejections,
+      piiDetections,
+      anonymousHits,
+      partitions,
+      liveFeed,
+      logger,
+    });
   });
 
   const ingest = (events: unknown[], dryRun = false) =>
@@ -190,7 +208,7 @@ describe('IngestService.ingestServerEvents', () => {
 
   it('drops a blocked route silently: not stored, not counted, not live (ADR 0020)', async () => {
     const portalCtx = ingestContext({ app: appRow({ slug: 'nexus-portal', base_path: null }) });
-    const kept = serverEvent({ method: 'POST', path: '/api/login' });
+    const kept = serverEvent({ method: 'POST', path: '/api/login', userEmail: 'buyer@libas.in' });
     const blocked = serverEvent({ method: 'POST', path: '/api/assure' });
     const result = await service.ingestServerEvents(envelope([blocked, kept]), portalCtx, { dryRun: false });
 
@@ -202,21 +220,75 @@ describe('IngestService.ingestServerEvents', () => {
     expect(liveFeed.recordApiRequests).toHaveBeenCalledWith(portalCtx.app, rows);
   });
 
-  it("drops an anonymous bot probe (404 / 405) of nexus-portal but keeps a person's 404 (ADR 0021)", async () => {
+  it("drops an anonymous bot probe (404 / 405) of nexus-portal — not even a hit — but keeps a person's 404 (ADR 0021)", async () => {
     const portalCtx = ingestContext({ app: appRow({ slug: 'nexus-portal', base_path: null }) });
     const probe = serverEvent({ path: '/.env', status: 404 });
     const wrongMethod = serverEvent({ method: 'POST', path: '/', status: 405 });
     const personMiss = serverEvent({ path: '/old-link', status: 404, userEmail: 'buyer@libas.in' });
-    const signIn = serverEvent({ path: '/login', status: 200 });
-    const result = await service.ingestServerEvents(envelope([probe, wrongMethod, personMiss, signIn]), portalCtx, {
+    const result = await service.ingestServerEvents(envelope([probe, wrongMethod, personMiss]), portalCtx, {
       dryRun: false,
     });
 
-    expect(result.accepted).toBe(2);
+    expect(result.accepted).toBe(1);
     const [rows] = apiRequests.insertBatch.mock.calls[0]!;
-    expect(rows.map((r) => r.eventId)).toEqual([personMiss.eventId, signIn.eventId]);
-    expect(counters.increment.mock.calls[0]?.[0]).toMatchObject({ accepted: 2, rejected: 0 });
+    expect(rows.map((r) => r.eventId)).toEqual([personMiss.eventId]);
+    expect(counters.increment.mock.calls[0]?.[0]).toMatchObject({ accepted: 1, rejected: 0 });
     expect(rejections.increment).not.toHaveBeenCalled();
+    expect(anonymousHits.increment).not.toHaveBeenCalled();
+  });
+
+  describe('calls without a verified person in nexus-portal: counted as hits, not stored (ADR 0022)', () => {
+    const portalCtx = ingestContext({ app: appRow({ slug: 'nexus-portal', base_path: null }) });
+
+    it('stores only the verified calls and counts the others once each, with environment and time', async () => {
+      const signIn = serverEvent({ path: '/login', status: 200 });
+      const refused = serverEvent({ path: '/po/tickets/count', status: 403 });
+      const person = serverEvent({ path: '/dashboard', userEmail: 'buyer@libas.in' });
+      const result = await service.ingestServerEvents(
+        envelope([signIn, refused, person, { ...signIn }]),
+        portalCtx,
+        { dryRun: false },
+      );
+
+      expect(result).toEqual({ accepted: 1, duplicates: 0, rejected: [], warnings: [] });
+      const [rows] = apiRequests.insertBatch.mock.calls[0]!;
+      expect(rows.map((r) => r.eventId)).toEqual([person.eventId]);
+      expect(counters.increment.mock.calls[0]?.[0]).toMatchObject({ accepted: 1, duplicates: 0, rejected: 0 });
+      expect(liveFeed.recordApiRequests).toHaveBeenCalledWith(portalCtx.app, rows);
+      expect(anonymousHits.increment).toHaveBeenCalledTimes(1);
+      const [appId, hits] = anonymousHits.increment.mock.calls[0]!;
+      expect(appId).toBe(portalCtx.app.id);
+      // The resent copy of signIn (same eventId) counts once.
+      expect(hits).toEqual([
+        { environment: 'prod', occurredAt: new Date(signIn.occurredAt) },
+        { environment: 'prod', occurredAt: new Date(refused.occurredAt) },
+      ]);
+    });
+
+    it('counts nothing on a dry run', async () => {
+      const result = await service.ingestServerEvents(envelope([serverEvent({ path: '/login' })]), portalCtx, {
+        dryRun: true,
+      });
+      expect(result.accepted).toBe(0);
+      expect(anonymousHits.increment).not.toHaveBeenCalled();
+    });
+
+    it('keeps storing anonymous calls of every other app', async () => {
+      const anonymous = serverEvent({ path: '/ebo-sales/api/stores' });
+      const result = await ingest([anonymous]);
+      expect(result.accepted).toBe(1);
+      expect(anonymousHits.increment).not.toHaveBeenCalled();
+    });
+
+    it('a failing hit counter is logged and never fails the request', async () => {
+      anonymousHits.increment.mockRejectedValueOnce(new Error('db down'));
+      const warn = vi.spyOn(logger, 'warn');
+      const result = await service.ingestServerEvents(envelope([serverEvent({ path: '/login' })]), portalCtx, {
+        dryRun: false,
+      });
+      expect(result.accepted).toBe(0);
+      expect(warn).toHaveBeenCalledWith('anonymous hit counter update failed', expect.anything());
+    });
   });
 
   it('does not call the repository when the whole batch is blocked', async () => {

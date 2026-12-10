@@ -6,6 +6,9 @@
  * - BOT_PROBE_APPS (ADR 0021): apps whose calls that hit NO route (404 / 405) without a verified person
  *   are bot / scanner probes (`/.env`, `/.git/config`, `/wp-admin/…`, spam URLs) — thousands of
  *   paths, so they are matched by outcome, not listed one by one.
+ * And one count-only rule (isAnonymousHit, ADR 0022): in ANONYMOUS_HIT_APPS every OTHER call without a
+ * verified person (sign-in pages, logout, background calls) is not stored either, but counted as a hit
+ * (AnonymousHitRepository), so the dashboard can say it happened without adding it to any total.
  * @see ../services/ingest.service.ts IngestService.prepare (the only caller)
  */
 import type { HttpMethod } from '@nexus/shared';
@@ -25,6 +28,9 @@ export const BLOCKED_SERVER_ROUTES: readonly BlockedServerRoute[] = [
 
 /** Apps whose anonymous calls to a route that does not exist are dropped (ADR 0021). */
 export const BOT_PROBE_APPS: readonly string[] = ['nexus-portal'];
+
+/** Apps whose calls without a verified person are only counted, never stored (ADR 0022). */
+export const ANONYMOUS_HIT_APPS: readonly string[] = ['nexus-portal'];
 
 /** "No such route" (404) and "no such method on this route" (405): what a probe gets back. */
 export const BOT_PROBE_STATUS_CODES: readonly number[] = [404, 405];
@@ -59,4 +65,13 @@ function isBotProbe(appSlug: string, row: BlockableRow): boolean {
     row.userKey === null &&
     BOT_PROBE_STATUS_CODES.includes(row.statusCode)
   );
+}
+
+/**
+ * WHY: "count it, do not store it" (ADR 0022). Asked AFTER isBlockedServerRoute, so a bot probe is
+ * dropped without becoming a hit. True for any call of an ANONYMOUS_HIT_APPS app that no verified
+ * person made (`userKey` null: sign-in pages, logout, calls the app makes on its own).
+ */
+export function isAnonymousHit(appSlug: string, row: Pick<ApiRequestInsert, 'userKey'>): boolean {
+  return ANONYMOUS_HIT_APPS.includes(appSlug) && row.userKey === null;
 }

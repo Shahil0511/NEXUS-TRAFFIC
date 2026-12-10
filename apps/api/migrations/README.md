@@ -66,6 +66,7 @@ Flags: `--status` (report only), `--dry` (show what would be applied). Exit code
 | `traffic.ingest_rejections` | [0010](0010_ingest_rejections.sql) | no | nexus_app (ingest) | hourly refused events per source, SDK, code and normalised schema path (codes only, never messages) |
 | `traffic.pii_detections` | [0011](0011_pii_detections.sql) | no | nexus_app (ingest) | hourly PII redactions per source, field and kind (counts only, never values) |
 | `traffic.sso_cookie_outcomes` | [0012](0012_sso_cookie_outcomes.sql) | no | nexus_app (browser ingest) | hourly SSO cookie verification outcomes per beacon origin |
+| `traffic.anonymous_hits` | [0015](0015_anonymous_hits.sql) | no | nexus_app (server ingest) | hourly count of calls with no verified person that are counted instead of stored (ADR 0022) |
 | `traffic.person_access_log` | [0013](0013_person_access_log.sql), surface CHECK widened by [0014](0014_person_access_surfaces_day_pattern_visit_steps.sql) | no | nexus_app, **append-only** (person-level reads) | which admin opened which part of whose person page, when; person = `user_key` + masked email |
 
 Column additions: [0007](0007_event_environment_and_client_context.sql) adds `environment`
@@ -99,7 +100,7 @@ revoked from `PUBLIC`; `EXECUTE` for nexus_app is granted by
 
 `nexus_app`: `USAGE` on schema `traffic`; `SELECT, INSERT, UPDATE, DELETE` on `apps`, `api_keys`,
 `api_requests`, `web_events`, `ingest_counters`, `ingest_rejections`, `pii_detections`,
-`sso_cookie_outcomes`; `SELECT, INSERT` on `admin_audit_log` and `person_access_log` (plus an explicit
+`sso_cookie_outcomes`, `anonymous_hits`; `SELECT, INSERT` on `admin_audit_log` and `person_access_log` (plus an explicit
 `REVOKE UPDATE, DELETE, TRUNCATE` on the latter, so the default privileges of an already-migrated
 database cannot widen it); `SELECT` on
 `schema_migrations`; sequences `USAGE, SELECT`; `EXECUTE` on the three partition functions; default

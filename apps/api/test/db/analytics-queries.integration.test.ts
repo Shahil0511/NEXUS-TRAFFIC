@@ -26,6 +26,7 @@ import { createQueryPool } from '../../src/db/pool';
 import type { Viewer } from '../../src/domain/viewer';
 import { FixedClock } from '../../src/lib/clock';
 import { ApiRequestIngestRepository } from '../../src/repositories/api-request-ingest.repository';
+import { AnonymousHitRepository } from '../../src/repositories/anonymous-hit.repository';
 import { ApiRequestQueryRepository } from '../../src/repositories/api-request-query.repository';
 import { AppRepository } from '../../src/repositories/app.repository';
 import { PersonAccessLogRepository } from '../../src/repositories/person-access-log.repository';
@@ -183,7 +184,16 @@ describe.skipIf(!RUN_DB_TESTS)('analytics queries as nexus_app on the query pool
         new AppSlugResolver(new AppRepository(queryPool)),
         new FixedClock(seed.now),
         new FakePersonAccess() as unknown as PersonAccessRecorder,
+        new AnonymousHitRepository(queryPool),
       );
+      // Calls counted instead of stored (ADR 0022), written as the ingest does (WRITE pool): two in
+      // prod in one hour, one in staging. They must show up as hits and NEVER inside the total.
+      const minutesAgo = (m: number) => new Date(seed.now.getTime() - m * 60_000);
+      await new AnonymousHitRepository(db.appPool).increment(seed.appIds.sales, [
+        { environment: 'prod', occurredAt: minutesAgo(90) },
+        { environment: 'prod', occurredAt: minutesAgo(89) },
+        { environment: 'staging', occurredAt: minutesAgo(89) },
+      ]);
       for (const app of [undefined, SALES_SLUG, HR_SLUG]) {
         const query = { range: '24h', app } as const;
         const [totals, summary, list] = await Promise.all([
@@ -199,11 +209,16 @@ describe.skipIf(!RUN_DB_TESTS)('analytics queries as nexus_app on the query pool
         expect(
           totals.requests.byPeople + totals.requests.notSignedIn + totals.requests.claimedOnly,
         ).toBe(totals.requests.total);
+        expect(totals.anonymousHits).toBe(app === HR_SLUG ? 0 : 2);
       }
       // The seed has anonymous calls, so the gap is real and explained, not zero by accident.
       const all = await users.totals({ range: '24h' });
       expect(all.requests.notSignedIn).toBeGreaterThan(0);
       expect(all.requests.byPeople).toBeGreaterThan(0);
+      // Environment filter and window apply to the hits too.
+      expect((await users.totals({ range: '24h', env: 'all' })).anonymousHits).toBe(3);
+      // 15 min back starts in a LATER hour than the hits (89 min ago), so none is counted.
+      expect((await users.totals({ range: '15m' })).anonymousHits).toBe(0);
     });
   });
 
@@ -735,7 +750,14 @@ describe.skipIf(!RUN_DB_TESTS)('S3 browser analytics as nexus_app on the query p
       clock,
       quietLogger,
     );
-    users = new UserService(webEvents, requests, appSlugs, clock, recorder);
+    users = new UserService(
+      webEvents,
+      requests,
+      appSlugs,
+      clock,
+      recorder,
+      new AnonymousHitRepository(queryPool),
+    );
     journeys = new JourneyService(webEvents, appSlugs, clock, recorder);
     pages = new PageService(webEvents, requests, appSlugs, clock);
     tools = new ToolService(webEvents, appSlugs, clock);
@@ -921,6 +943,7 @@ describe.skipIf(!RUN_DB_TESTS)('S3 browser analytics as nexus_app on the query p
         appSlugs,
         clock,
         new PersonAccessRecorder(log, webEvents, clock, quietLogger),
+        new AnonymousHitRepository(queryPool),
       );
       await audited.profile(userKeyHex(USER_A), { range: '24h' }, AUDITOR);
       await audited.profile(userKeyHex(USER_A), { range: '24h' }, AUDITOR);

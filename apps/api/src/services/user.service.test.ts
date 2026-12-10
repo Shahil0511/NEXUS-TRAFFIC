@@ -31,6 +31,7 @@ import {
   userSummaryRow,
 } from '../../test/fixtures/analytics-rows';
 import {
+  FakeAnonymousHitQueries,
   FakeApiRequestQueries,
   FakeAppSlugs,
   FakePersonAccess,
@@ -41,6 +42,7 @@ import {
 import { decodeOffsetCursor, encodeKeysetCursor, encodeOffsetCursor } from '../db/sql';
 import { BadRequestError, NotFoundError, ValidationError } from '../errors/app-error';
 import { FixedClock } from '../lib/clock';
+import type { AnonymousHitRepository } from '../repositories/anonymous-hit.repository';
 import type { ApiRequestQueryRepository } from '../repositories/api-request-query.repository';
 import type { WebEventQueryRepository } from '../repositories/web-event-query.repository';
 import type { AppSlugResolver } from './app-slug.resolver';
@@ -56,14 +58,16 @@ function build() {
   const webEvents = new FakeWebEventQueries();
   const requests = new FakeApiRequestQueries();
   const access = new FakePersonAccess();
+  const hits = new FakeAnonymousHitQueries();
   const service = new UserService(
     webEvents as unknown as WebEventQueryRepository,
     requests as unknown as ApiRequestQueryRepository,
     new FakeAppSlugs() as unknown as AppSlugResolver,
     new FixedClock(NOW),
     access as unknown as PersonAccessRecorder,
+    hits as unknown as AnonymousHitRepository,
   );
-  return { service, webEvents, requests, access };
+  return { service, webEvents, requests, access, hits };
 }
 
 const listQuery = (overrides: Partial<UserListQuery> = {}): UserListQuery => ({
@@ -250,12 +254,16 @@ describe('UserService.activity', () => {
 
 describe('UserService.totals', () => {
   it('splits the API calls by who made them and counts the verified people, same filter for both', async () => {
-    const { service, webEvents, requests } = build();
+    const { service, webEvents, requests, hits } = build();
     requests.requestIdentity = { requests: 100, by_people: 70, not_signed_in: 25, claimed_only: 5 };
     webEvents.identifiedUsers = [12];
+    hits.hits = 40;
     const dto = await service.totals({ range: '7d', app: KNOWN_APP_SLUG });
     expect(dto.people).toBe(12);
     expect(dto.requests).toEqual({ total: 100, byPeople: 70, notSignedIn: 25, claimedOnly: 5 });
+    // Calls counted instead of stored (ADR 0022) sit BESIDE the total, never inside it.
+    expect(dto.anonymousHits).toBe(40);
+    expect(hits.filters).toEqual([requests.argsOf('summarizeRequestIdentity')[0]?.[0]]);
     expect(dto.requests.byPeople + dto.requests.notSignedIn + dto.requests.claimedOnly).toBe(
       dto.requests.total,
     );

@@ -19,9 +19,29 @@ export function requestsWithoutPerson(totals: UserTotalsDto): number {
  * reader to find the gap: "29,507 API calls in this range: 23,450 by 68 verified people and
  * 6,057 with no verified person (i)." The total opens API Routes (where the calls are listed by
  * route) with the same filters; " 120 of them carry an email only the browser claimed." is added
- * when there are any. Singulars handled. Pure.
+ * when there are any. Calls counted instead of stored (ADR 0022) close the sentence — "Not counted:
+ * 2,224 calls without a signed-in person (i)." — and are never added to a number before it.
+ * Singulars handled. Pure.
  */
 export function peopleHeadline(totals: UserTotalsDto, linkQuery: LinkQuery): SentencePart[] {
+  return [...countedParts(totals, linkQuery), ...notCountedParts(totals.anonymousHits)];
+}
+
+/** " Not counted: 2,224 calls without a signed-in person (i)." — empty when there is none. */
+function notCountedParts(hits: number): SentencePart[] {
+  if (hits === 0) return [];
+  return [
+    ' Not counted: ',
+    {
+      text: countPhrase(hits, 'call', 'calls'),
+      info: { label: METRIC_COPY.anonymousHits.label, text: metricInfo('anonymousHits') },
+    },
+    ' without a signed-in person.',
+  ];
+}
+
+/** The stored API calls: total, by verified people, with no verified person. */
+function countedParts(totals: UserTotalsDto, linkQuery: LinkQuery): SentencePart[] {
   const { total, byPeople, claimedOnly } = totals.requests;
   const people = { text: verifiedPeople(totals.people) };
   if (total === 0) {

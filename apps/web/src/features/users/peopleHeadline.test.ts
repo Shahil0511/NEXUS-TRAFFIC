@@ -88,3 +88,24 @@ describe('uniquePeople', () => {
     ]);
   });
 });
+
+describe('peopleHeadline — calls not counted (ADR 0022)', () => {
+  it('names them after the counted numbers, with an (i), and never adds them to the total', () => {
+    const parts = peopleHeadline(
+      { ...totals({ byPeople: 23_244 }, 69), anonymousHits: 2_224 },
+      LINK_QUERY,
+    );
+    expect(textOf(parts)).toBe(
+      '23,244 API calls in this range, all by 69 verified people. Not counted: 2,224 calls without a signed-in person.',
+    );
+    const hits = parts.find((part) => typeof part !== 'string' && part.text === '2,224 calls');
+    expect(hits).toMatchObject({ info: { label: 'Calls not counted' } });
+    expect(findBannedWords(textOf(parts))).toEqual([]);
+  });
+
+  it('handles one call and a range with nothing counted', () => {
+    expect(textOf(peopleHeadline({ ...totals({}, 0), anonymousHits: 1 }, LINK_QUERY))).toBe(
+      'No verified person and no API call in this range. Not counted: 1 call without a signed-in person.',
+    );
+  });
+});

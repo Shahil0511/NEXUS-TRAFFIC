@@ -18,6 +18,32 @@ date, what was done, files touched, what's next, known issues.
 
 ---
 
+## 2026-12-10 — nexus-portal calls without a verified person: counted, not stored (ADR 0022)
+
+Owner decision ("1a, 2a"): the ~2,200 calls a week of nexus-portal with no verified person (sign-in page, Microsoft
+sign-in, logout, the portal's own calls) must not be counted anywhere — only shown as hits — for nexus-portal only.
+
+**Done**
+- Contract: `UserTotalsDto.anonymousHits` (additive).
+- Migration `0015_anonymous_hits.sql` (app × environment × IST hour → hits), grant in `grants.ts`, catalogue,
+  07-data-model, GLOSSARY ("anonymous hit").
+- `domain/ingest-blocklist.ts`: `ANONYMOUS_HIT_APPS` + `isAnonymousHit`; `IngestService.prepare` asks it after
+  `isBlockedServerRoute` and returns the hits (deduped by eventId); `recordAnonymousHits` after commit (logged on
+  failure, nothing on a dry run). `repositories/anonymous-hit.repository.ts` (`increment` ONE statement per batch,
+  `countHits`), built on the write and on the query pool in the container.
+- `UserService.totals` adds `anonymousHits`; the People sentence ends with "Not counted: N calls without a
+  signed-in person (i)" (`metricCopy.anonymousHits`).
+- Tests: rule (`ingest-blocklist.test.ts`), SQL shape (`anonymous-hit.repository.test.ts`), ingest (stored vs
+  counted, eventId dedupe, dry run, other apps, failing counter), `UserService.totals`, the People sentence; DB
+  tests updated (privileges, schema parity, migration list, totals with hits per app / env / window — not run here).
+
+**Open**
+- After the owner commits and pushes (auto-deploy), move the stored rows with the ADR 0022 statement (hourly counts
+  into `anonymous_hits`, then delete) — on the owner's request.
+- `RUN_DB_TESTS=1 npm run test:db` was not run on this machine.
+
+---
+
 ## 2026-12-10 — Bot probes of nexus-portal not stored (ADR 0021)
 
 Owner asked to block the bot paths of nexus-portal (`/.env`, `/.git/config`, …) like `/api/assure` and to delete the
@@ -37,9 +63,9 @@ stored ones. Live check (30 days, read-only): 1,944 different paths, ~5,700 call
   to roll back unless exactly the previewed count: **6,375 rows deleted** (404: 6,313, 405: 62; 2,607 paths; 0 rows
   of a person). nexus-portal 26,754 → 20,379 rows; a re-run of the preview finds 0.
 
-**Open**
-- Until this code is deployed, new probes are still stored: after the deploy, run the ADR 0021 preview once more and
-  delete what arrived in between (same statement).
+- **After the deploy (69e6095, pushed 12:57 IST):** `users.totals` answers 200 and the People sentence shows live,
+  so the new code runs; the ADR 0021 preview at 07:38 UTC found 0 probe rows stored since the cleanup — nothing
+  left to delete.
 
 ---
 

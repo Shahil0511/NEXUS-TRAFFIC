@@ -6,6 +6,8 @@
  *   per event: serverEventSchema.safeParse → EventTimeGuard → ServerEventEnricher (→ warnings, PII)
  *   → isBlockedServerRoute (domain/ingest-blocklist.ts, ADR 0020 routes + ADR 0021 bot probes: dropped silently —
  *     not stored, not counted as accepted or rejected, no live feed)
+ *   → isAnonymousHit (ADR 0022: an app of ANONYMOUS_HIT_APPS, no verified person) → not stored either,
+ *     only remembered as a hit (deduped by eventId in the batch)
  *   → in-batch dedupe by eventId (later copies count as duplicates)
  *   → ApiRequestIngestRepository.insertBatch (unless dryRun)
  *       · isMissingPartition → PartitionRepository.ensure(1, 2) and retry ONCE
@@ -13,7 +15,8 @@
  *       · isUnavailable (or a partition still missing after the retry) → 503 INGEST_UNAVAILABLE
  *   → after commit, each step on its own (failures logged, never fail the request):
  *       IngestCounterRepository.increment · IngestRejectionRepository.increment (reasons, A9) ·
- *       PiiDetectionRepository.increment (A8) · LiveFeed.recordApiRequests(inserted rows only)
+ *       PiiDetectionRepository.increment (A8) · AnonymousHitRepository.increment (ADR 0022) ·
+ *       LiveFeed.recordApiRequests(inserted rows only)
  *   → IngestResultDto { accepted, duplicates, rejected[], warnings[] }
  * dryRun: validation + enrichment only — no insert, no counters, no live feed.
  *
@@ -35,6 +38,7 @@
  * @see ../repositories/ingest-rejection.repository.ts IngestRejectionRepository.increment
  * @see ../repositories/pii-detection.repository.ts PiiDetectionRepository.increment
  * @see ../repositories/sso-cookie-outcome.repository.ts SsoCookieOutcomeRepository.increment
+ * @see ../repositories/anonymous-hit.repository.ts AnonymousHitRepository.increment
  */
 import {
   browserEventSchema,
@@ -56,7 +60,7 @@ import type { z } from 'zod';
 
 import { isDataError, isMissingPartition, isUnavailable } from '../db/pg-errors';
 import { isWithinBasePath } from '../domain/base-path';
-import { isBlockedServerRoute } from '../domain/ingest-blocklist';
+import { isAnonymousHit, isBlockedServerRoute } from '../domain/ingest-blocklist';
 import { beaconOriginOf, toPiiIncrements, toRejectionIncrements } from '../domain/ingest-diagnostics';
 import type { ApiRequestInsert, WebEventInsert } from '../domain/inserts';
 import type { AppRow } from '../domain/rows';
@@ -71,6 +75,7 @@ import type { ServerEventEnricher } from '../enrichment/server-event.enricher';
 import { ServiceUnavailableError } from '../errors/app-error';
 import type { Logger } from '../lib/logger';
 import type { LiveFeed } from '../live/live-feed';
+import type { AnonymousHit, AnonymousHitRepository } from '../repositories/anonymous-hit.repository';
 import type { ApiRequestIngestRepository } from '../repositories/api-request-ingest.repository';
 import type { IngestCounterRepository } from '../repositories/ingest-counter.repository';
 import type { IngestRejectionRepository } from '../repositories/ingest-rejection.repository';
@@ -186,6 +191,7 @@ export class IngestService {
     private readonly rejections: IngestRejectionRepository,
     private readonly piiDetections: PiiDetectionRepository,
     private readonly ssoOutcomes: SsoCookieOutcomeRepository,
+    private readonly anonymousHits: AnonymousHitRepository,
     private readonly partitions: PartitionRepository,
     private readonly serverEnricher: ServerEventEnricher,
     private readonly browserEnricher: BrowserEventEnricher,
@@ -201,7 +207,7 @@ export class IngestService {
     ctx: IngestContext,
     options: IngestOptions,
   ): Promise<IngestResultDto> {
-    const batch = this.prepare(envelope, ctx);
+    const { batch, anonymousHits } = this.prepare(envelope, ctx);
     if (options.dryRun) {
       return {
         accepted: batch.candidates.length,
@@ -213,6 +219,7 @@ export class IngestService {
     }
     const stored = await this.storeBatch(batch, (rows) => this.apiRequests.insertBatch(rows));
     await this.recordAfterCommit(ctx, 'server', stored);
+    await this.recordAnonymousHits(ctx, anonymousHits);
     this.publishLive(ctx, stored.inserted, (rows) => this.liveFeed.recordApiRequests(ctx.app, rows));
     return stored.result;
   }
@@ -243,10 +250,15 @@ export class IngestService {
 
   // ─── Validation + enrichment ──────────────────────────────────────────────
 
-  private prepare(envelope: ServerIngestEnvelope, ctx: IngestContext): PreparedBatch {
+  private prepare(
+    envelope: ServerIngestEnvelope,
+    ctx: IngestContext,
+  ): { batch: PreparedBatch; anonymousHits: AnonymousHit[] } {
     const skew = this.timeGuard.skewMs(envelope.sentAt, ctx.receivedAt);
     const envelopeInfo = this.serverEnricher.enrichEnvelope(ctx);
     const batch: PreparedBatch = { candidates: [], rejected: [], warnings: [] };
+    const anonymousHits: AnonymousHit[] = [];
+    const hitIds = new Set<string>();
     envelope.events.forEach((raw, index) => {
       const parsed = serverEventSchema.safeParse(raw);
       if (!parsed.success) {
@@ -261,11 +273,19 @@ export class IngestService {
       }
       const enriched = this.serverEnricher.enrich(parsed.data, ctx, skew, envelopeInfo.environment);
       if (isBlockedServerRoute(ctx.app.slug, enriched.row)) return; // ADR 0020 / 0021: dropped, not stored, not counted
+      if (isAnonymousHit(ctx.app.slug, enriched.row)) {
+        // ADR 0022: counted as a hit, not stored (a resent copy in the same batch counts once).
+        if (!hitIds.has(enriched.row.eventId)) {
+          hitIds.add(enriched.row.eventId);
+          anonymousHits.push({ environment: enriched.row.environment, occurredAt: enriched.row.occurredAt });
+        }
+        return;
+      }
       batch.candidates.push({ index, row: enriched.row, piiFindings: enriched.piiFindings });
       for (const warning of enriched.warnings) batch.warnings.push({ index, ...warning });
     });
     this.warnOnFirstStored(batch, envelopeInfo.warnings);
-    return batch;
+    return { batch, anonymousHits };
   }
 
   private prepareBrowser(
@@ -433,6 +453,16 @@ export class IngestService {
   }
 
   /** Once per (non-replay) beacon. */
+  /** ADR 0022: the calls counted instead of stored; a failure is logged, never fails the request. */
+  private async recordAnonymousHits(ctx: IngestContext, hits: readonly AnonymousHit[]): Promise<void> {
+    if (hits.length === 0) return;
+    try {
+      await this.anonymousHits.increment(ctx.app.id, hits);
+    } catch (err) {
+      this.logger.warn('anonymous hit counter update failed', { err, appId: ctx.app.id });
+    }
+  }
+
   private async recordSsoOutcome(ctx: BrowserIngestContext, outcome: SsoCookieOutcome): Promise<void> {
     try {
       const beaconOrigin = beaconOriginOf(ctx.request.origin, this.publicOrigin);

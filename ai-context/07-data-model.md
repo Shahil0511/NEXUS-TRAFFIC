@@ -37,6 +37,7 @@ through the whitelisted functions.
 | `ingest_rejections` | app × source × SDK × code × schema path × hour | small | no |
 | `pii_detections` | app × source × field × PII kind × hour | small | no |
 | `sso_cookie_outcomes` | app × cookie outcome × beacon origin × hour | small | no |
+| `anonymous_hits` | app × environment × hour: calls counted instead of stored (ADR 0022) | small | no |
 | `person_access_log` | admin opening one part of one person's page, or a list narrowed to one person (coalesced) | small | no |
 | `schema_migrations` | applied migration file | tiny | no |
 
@@ -222,6 +223,17 @@ The three tables share the `bucket_hour` alignment of `ingest_counters`, an inde
 (`idx_<table>_bucket_hour`, for the retention delete), explicit DML grants for `nexus_app` in
 `apps/api/src/db/migration-runner/grants.ts`, and a `''`-means-none convention (a NULL cannot be in
 the primary key; the API maps `''` to `null`).
+
+## `anonymous_hits` — calls counted instead of stored (0015)
+
+One row per app, `environment` (`ENVIRONMENT_VALUES`) and IST hour of the call's `occurred_at`; `hits` is added
+to, ONE statement per ingest batch (`AnonymousHitRepository.increment`, unnest + GROUP BY + ON CONFLICT). It
+holds the server calls of the apps in `ANONYMOUS_HIT_APPS` (today `nexus-portal`) that no verified person made —
+sign-in pages, logout, calls the app makes on its own — which are NOT stored in `api_requests`
+([ADR 0022](decisions/0022-anonymous-calls-counted-not-stored.md)). No route, path, person or IP: only how many.
+Read by `users.totals` (`countHits`: hours starting in the window, app and environment filter) for the People
+sentence; never part of any API call total. Same `bucket_hour` index and explicit grant as the tables above;
+NOT pruned by the retention job (one row per app, environment and hour stays tiny).
 
 ## `person_access_log` — who opened whose person page (0013, surfaces widened by 0014)
 

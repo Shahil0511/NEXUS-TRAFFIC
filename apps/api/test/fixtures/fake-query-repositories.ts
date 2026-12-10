@@ -30,6 +30,7 @@ import type {
   PageDetailRows,
   PageStatsRow,
   PageViewBucketRow,
+  RequestIdentityRow,
   SessionRows,
   SessionSummaryRow,
   TimelineEventRow,
@@ -37,7 +38,6 @@ import type {
   ToolUsageRows,
   TopPathRow,
   TrafficBucketRow,
-  RequestIdentityRow,
   TrafficSummaryRow,
   UserActivityBlockRow,
   UserActivityPatternRow,
@@ -50,6 +50,7 @@ import type {
   UserProfileRows,
   UserSummaryRow,
 } from '../../src/domain/rows';
+import type { AnonymousHitRepository } from '../../src/repositories/anonymous-hit.repository';
 import type { ApiRequestQueryRepository } from '../../src/repositories/api-request-query.repository';
 import type { WebEventQueryRepository } from '../../src/repositories/web-event-query.repository';
 import type { AppSlugResolver } from '../../src/services/app-slug.resolver';
@@ -58,6 +59,17 @@ import { trafficSummaryRow } from './analytics-rows';
 
 export const KNOWN_APP_SLUG = 'ebo-sales';
 export const KNOWN_APP_ID = '11111111-1111-4111-8111-111111111111';
+
+/** The read side of traffic.anonymous_hits (ADR 0022): answers `hits`, records each filter. */
+export class FakeAnonymousHitQueries implements Pick<AnonymousHitRepository, 'countHits'> {
+  readonly filters: TrafficFilter[] = [];
+  hits = 0;
+
+  async countHits(filter: TrafficFilter): Promise<number> {
+    this.filters.push(filter);
+    return this.hits;
+  }
+}
 
 /** Resolves KNOWN_APP_SLUG only; anything else → 404 like the real resolver. */
 export class FakeAppSlugs implements Pick<AppSlugResolver, 'resolve'> {

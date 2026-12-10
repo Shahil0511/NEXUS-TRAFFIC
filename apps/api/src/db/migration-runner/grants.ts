@@ -30,7 +30,7 @@ export const APP_ROLE_GRANT_STATEMENTS: readonly string[] = [
   `GRANT SELECT, INSERT, UPDATE, DELETE
      ON traffic.apps, traffic.api_keys, traffic.api_requests, traffic.web_events,
         traffic.ingest_counters, traffic.ingest_rejections, traffic.pii_detections,
-        traffic.sso_cookie_outcomes
+        traffic.sso_cookie_outcomes, traffic.anonymous_hits
      TO ${APP_ROLE}`,
 
   `GRANT SELECT, INSERT ON traffic.admin_audit_log TO ${APP_ROLE}`,

@@ -84,7 +84,7 @@ describe.skipIf(!RUN_DB_TESTS)('nexus_app privileges and error classification (d
     expect(rows[0].n).toBe(1);
   });
 
-  // ─── the diagnostic aggregates (0010–0012): listed explicitly in grants.ts ─
+  // ─── the hourly counters (0010–0012, 0015): listed explicitly in grants.ts ─
 
   it.each([
     [
@@ -110,6 +110,14 @@ describe.skipIf(!RUN_DB_TESTS)('nexus_app privileges and error classification (d
        ON CONFLICT (app_id, outcome, beacon_origin, bucket_hour)
        DO UPDATE SET beacons = traffic.sso_cookie_outcomes.beacons + EXCLUDED.beacons`,
       `SELECT beacons AS n FROM traffic.sso_cookie_outcomes WHERE app_id = $1`,
+    ],
+    [
+      'anonymous_hits',
+      `INSERT INTO traffic.anonymous_hits (app_id, environment, bucket_hour, hits)
+       VALUES ($1, 'prod', $2, 1)
+       ON CONFLICT (app_id, environment, bucket_hour)
+       DO UPDATE SET hits = traffic.anonymous_hits.hits + EXCLUDED.hits`,
+      `SELECT hits AS n FROM traffic.anonymous_hits WHERE app_id = $1`,
     ],
   ])('nexus_app can upsert into and prune %s', async (table, upsert, read) => {
     const hour = new Date('2026-10-01T04:30:00Z');

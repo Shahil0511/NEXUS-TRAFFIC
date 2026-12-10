@@ -43,6 +43,7 @@ import { SystemClock } from '../lib/clock';
 import { LiveBroadcaster } from '../live/live.broadcaster';
 import { LiveFeed } from '../live/live-feed';
 import { LiveWindow } from '../live/live-window';
+import { AnonymousHitRepository } from '../repositories/anonymous-hit.repository';
 import { ApiKeyRepository } from '../repositories/api-key.repository';
 import { ApiRequestIngestRepository } from '../repositories/api-request-ingest.repository';
 import { AppRepository } from '../repositories/app.repository';
@@ -127,6 +128,7 @@ describe.skipIf(!RUN_DB_TESTS)('server ingest pipeline (db)', () => {
       new IngestRejectionRepository(db.appPool),
       new PiiDetectionRepository(db.appPool),
       new SsoCookieOutcomeRepository(db.appPool),
+      new AnonymousHitRepository(db.appPool),
       new PartitionRepository(db.appPool),
       enricher,
       testBrowserEventEnricher(),

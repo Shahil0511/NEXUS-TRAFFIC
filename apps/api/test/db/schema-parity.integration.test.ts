@@ -59,6 +59,7 @@ const ENUM_CHECKS: EnumCheck[] = [
   // ─── Phase A (0007–0012) ───
   { table: 'api_requests', constraint: 'api_requests_environment_check', values: ENVIRONMENT_VALUES },
   { table: 'web_events', constraint: 'web_events_environment_check', values: ENVIRONMENT_VALUES },
+  { table: 'anonymous_hits', constraint: 'anonymous_hits_environment_check', values: ENVIRONMENT_VALUES },
   { table: 'apps', constraint: 'apps_sdk_disabled_modules_check', values: SDK_CAPTURE_MODULE_VALUES },
   { table: 'ingest_rejections', constraint: 'ingest_rejections_source_check', values: INGEST_SOURCE_VALUES },
   { table: 'ingest_rejections', constraint: 'ingest_rejections_code_check', values: INGEST_REJECTION_CODE_VALUES },

@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createQueryPool } from '../../src/db/pool';
 import type { Viewer } from '../../src/domain/viewer';
 import { FixedClock } from '../../src/lib/clock';
+import { AnonymousHitRepository } from '../../src/repositories/anonymous-hit.repository';
 import { ApiRequestQueryRepository } from '../../src/repositories/api-request-query.repository';
 import { AppRepository } from '../../src/repositories/app.repository';
 import { WebEventQueryRepository } from '../../src/repositories/web-event-query.repository';
@@ -53,6 +54,7 @@ describe.skipIf(!RUN_DB_TESTS)('users.daily per app as nexus_app on the query po
       new AppSlugResolver(new AppRepository(queryPool)),
       new FixedClock(seed.now),
       new FakePersonAccess() as unknown as PersonAccessRecorder,
+      new AnonymousHitRepository(queryPool),
     );
   });
 

@@ -88,6 +88,12 @@ export interface UserTotalsDto {
     /** Calls whose email only the browser claimed (never counted as a person). */
     claimedOnly: number;
   };
+  /**
+   * API calls with no verified person that were NOT stored, only counted (ADR 0022: e.g. the
+   * sign-in pages of nexus-portal). Shown beside the totals, never part of `requests.total` or of
+   * any other total. Counted per IST hour, so the window's edges are matched to the hour.
+   */
+  anonymousHits: number;
 }
 
 /**

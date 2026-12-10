@@ -129,6 +129,12 @@ export const METRIC_COPY = {
       'API calls no verified person made: sign-in and logout pages, bots, background and server-to-server calls.',
     long: `The ${navLabel('users')} list counts verified people only, so its API calls add up to the total minus these.`,
   },
+  anonymousHits: {
+    label: 'Calls not counted',
+    short:
+      'Calls made with no signed-in person (sign-in pages, logout, background calls) in apps where only their number is kept.',
+    long: 'They are not stored and are part of no API call total: only how many there were is kept, per hour.',
+  },
   usersAffected: {
     label: 'Users affected',
     short: 'Distinct verified people who got at least one failed request.',

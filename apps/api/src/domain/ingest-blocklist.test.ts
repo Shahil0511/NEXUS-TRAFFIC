@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isBlockedServerRoute } from './ingest-blocklist';
+import { isAnonymousHit, isBlockedServerRoute } from './ingest-blocklist';
 
 const PERSON = Buffer.alloc(32, 1);
 
@@ -60,5 +60,16 @@ describe('isBlockedServerRoute — bot probes (ADR 0021)', () => {
 
   it('applies to the listed apps only', () => {
     expect(isBlockedServerRoute('ebo-sales', row('GET', '/.env', '/.env', 404))).toBe(false);
+  });
+});
+
+describe('isAnonymousHit (ADR 0022)', () => {
+  it('counts every call of nexus-portal without a verified person', () => {
+    expect(isAnonymousHit('nexus-portal', { userKey: null })).toBe(true);
+  });
+
+  it("keeps a verified person's call and every other app's call", () => {
+    expect(isAnonymousHit('nexus-portal', { userKey: PERSON })).toBe(false);
+    expect(isAnonymousHit('ebo-sales', { userKey: null })).toBe(false);
   });
 });

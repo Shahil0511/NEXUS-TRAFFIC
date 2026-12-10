@@ -148,6 +148,7 @@ export const USER_TOTALS: UserTotalsDto = {
   window: WINDOW,
   people: 68,
   requests: { total: 29_507, byPeople: 23_450, notSignedIn: 6_000, claimedOnly: 57 },
+  anonymousHits: 0,
 };
 
 export function timeseriesPoint(bucket: string, requests: number): TimeseriesPointDto {

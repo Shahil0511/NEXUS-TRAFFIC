@@ -60,6 +60,7 @@ import type { Viewer } from '../domain/viewer';
 import { userKeyFromHex } from '../enrichment/user-key.hasher';
 import { NotFoundError, ValidationError } from '../errors/app-error';
 import type { Clock } from '../lib/clock';
+import type { AnonymousHitRepository } from '../repositories/anonymous-hit.repository';
 import type { ApiRequestQueryRepository } from '../repositories/api-request-query.repository';
 import {
   PROFILE_TOP_LIMIT,
@@ -85,6 +86,7 @@ export class UserService {
     private readonly appSlugs: AppSlugResolver,
     private readonly clock: Clock,
     private readonly personAccess: PersonAccessRecorder,
+    private readonly anonymousHits: AnonymousHitRepository,
   ) {}
 
   /**
@@ -178,9 +180,11 @@ export class UserService {
    * its "API calls" column) vs calls with no verified person, plus how many people. WHY: the list
    * shows verified people only, so its column never adds up to the Overview total; this answer
    * says by how much and why. The split is ONE statement (parts add up to the total). Counts only
-   * → MAX_COUNT_RANGE_MS.
+   * → MAX_COUNT_RANGE_MS. `anonymousHits` = calls counted instead of stored (ADR 0022), shown
+   * beside the totals and never inside them.
    * @see ../repositories/api-request-query.repository.ts ApiRequestQueryRepository.summarizeRequestIdentity
    * @see ../repositories/web-event-query.repository.ts WebEventQueryRepository.countIdentifiedUsers
+   * @see ../repositories/anonymous-hit.repository.ts AnonymousHitRepository.countHits
    */
   async totals(query: UserTotalsQuery): Promise<UserTotalsDto> {
     const window = resolveQueryWindow(query, this.clock.now(), MAX_COUNT_RANGE_MS);
@@ -190,9 +194,10 @@ export class UserService {
       environmentsOf(query.env),
     );
 
-    const [split, people] = await Promise.all([
+    const [split, people, anonymousHits] = await Promise.all([
       this.requests.summarizeRequestIdentity(filter),
       this.webEvents.countIdentifiedUsers(filter),
+      this.anonymousHits.countHits(filter),
     ]);
     return {
       window: toTimeWindowDto(window),
@@ -203,6 +208,7 @@ export class UserService {
         notSignedIn: split.not_signed_in,
         claimedOnly: split.claimed_only,
       },
+      anonymousHits,
     };
   }
 

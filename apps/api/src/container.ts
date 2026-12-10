@@ -81,6 +81,7 @@ import { LiveWindow } from './live/live-window';
 import { socketAuthMiddleware } from './live/socket-auth.middleware';
 import { AdminAuditRepository } from './repositories/admin-audit.repository';
 import { AggregateRetentionRepository } from './repositories/aggregate-retention.repository';
+import { AnonymousHitRepository } from './repositories/anonymous-hit.repository';
 import { ApiKeyRepository } from './repositories/api-key.repository';
 import { ApiRequestIngestRepository } from './repositories/api-request-ingest.repository';
 import { ApiRequestQueryRepository } from './repositories/api-request-query.repository';
@@ -145,6 +146,9 @@ export function createContainer(config: AppConfig, overrides: ContainerOverrides
     ingestRejections: new IngestRejectionRepository(pools.write),
     piiDetections: new PiiDetectionRepository(pools.write),
     ssoCookieOutcomes: new SsoCookieOutcomeRepository(pools.write),
+    // Calls counted instead of stored (ADR 0022): written on the WRITE pool, read on the QUERY pool.
+    anonymousHits: new AnonymousHitRepository(pools.write),
+    anonymousHitQuery: new AnonymousHitRepository(pools.query),
     aggregateRetention: new AggregateRetentionRepository(pools.write),
     partitions: new PartitionRepository(pools.write),
     health: new HealthRepository(pools.query),
@@ -230,6 +234,7 @@ export function createContainer(config: AppConfig, overrides: ContainerOverrides
       repositories.ingestRejections,
       repositories.piiDetections,
       repositories.ssoCookieOutcomes,
+      repositories.anonymousHits,
       repositories.partitions,
       serverEventEnricher,
       browserEventEnricher,
@@ -270,6 +275,7 @@ export function createContainer(config: AppConfig, overrides: ContainerOverrides
       appSlugs,
       clock,
       personAccess,
+      repositories.anonymousHitQuery,
     ),
     journeys: new JourneyService(repositories.webEventQuery, appSlugs, clock, personAccess),
     pages: new PageService(

@@ -53,6 +53,7 @@
 | **identified** | A row with a verified user (`user_key IS NOT NULL`). Applications: both sources combined; Integration Health: per source. | `IDENTIFIED_SQL` |
 | **integration level** | `not_connected` → `partial` → `connected` → `complete` (coverage targets met, no blocking warning). ADR 0013. | `INTEGRATION_LEVEL_VALUES`, `integrationLevelOf()` |
 | **rejection reason** | An hourly count of refused events by code, normalised SDK label and normalised schema path — never a message. | table `ingest_rejections` |
+| **anonymous hit** | A server call that no verified person made, in an app of `ANONYMOUS_HIT_APPS`: not stored, only counted per hour, shown as "Not counted" and never part of a total. ADR 0022. | table `anonymous_hits`, `isAnonymousHit` |
 | **SSO cookie outcome** | What happened to the `access_token` cookie on a browser batch (`ok`, `no-cookie`, `expired`, …) and the beacon origin. | table `sso_cookie_outcomes` |
 | **role mode** | `DB_APP_ROLE_MODE`: `owner` = the api uses the migrate login (production, external server); `separate` = the api runs as `nexus_app`, DML only (localdb). ADR 0002. | `apps/api/src/db/migrate-config.ts` |
 | **localdb** | The compose profile that starts a local `postgres:18-alpine` container (laptops, CI, rehearsals). Production uses the external server 10.150.0.5 instead. | `docker-compose.yml` |
