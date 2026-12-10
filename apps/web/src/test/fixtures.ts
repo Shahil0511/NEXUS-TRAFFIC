@@ -7,6 +7,7 @@ import type {
   BreakdownDto,
   DeviceReturnDto,
   UserActivityDto,
+  UserTotalsDto,
   AppDto,
   CursorPage,
   EndpointDetailDto,
@@ -140,6 +141,13 @@ export const USER_ACTIVITY: UserActivityDto = {
   ],
   wau: 31,
   mau: 38,
+};
+
+/** ROUTES.users.totals: 29,507 calls = 23,450 by 68 people + 6,000 anonymous + 57 claimed. */
+export const USER_TOTALS: UserTotalsDto = {
+  window: WINDOW,
+  people: 68,
+  requests: { total: 29_507, byPeople: 23_450, notSignedIn: 6_000, claimedOnly: 57 },
 };
 
 export function timeseriesPoint(bucket: string, requests: number): TimeseriesPointDto {

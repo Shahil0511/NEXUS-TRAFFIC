@@ -175,6 +175,38 @@ describe.skipIf(!RUN_DB_TESTS)('analytics queries as nexus_app on the query pool
     });
   });
 
+  describe('UserService.totals (People list vs Overview total)', () => {
+    it("reconciles: Σ of the People list's API calls = byPeople, and the parts add up to the Overview total", async () => {
+      const users = new UserService(
+        new WebEventQueryRepository(queryPool),
+        requests,
+        new AppSlugResolver(new AppRepository(queryPool)),
+        new FixedClock(seed.now),
+        new FakePersonAccess() as unknown as PersonAccessRecorder,
+      );
+      for (const app of [undefined, SALES_SLUG, HR_SLUG]) {
+        const query = { range: '24h', app } as const;
+        const [totals, summary, list] = await Promise.all([
+          users.totals(query),
+          overview.summary(query),
+          users.list({ ...query, sort: 'lastSeen', dir: 'desc', limit: 200 }),
+        ]);
+        const listed = list.items.reduce((sum, row) => sum + row.requests, 0);
+        expect(list.nextCursor).toBeNull();
+        expect(totals.requests.byPeople).toBe(listed);
+        expect(totals.people).toBe(list.items.length);
+        expect(totals.requests.total).toBe(summary.requests.value);
+        expect(
+          totals.requests.byPeople + totals.requests.notSignedIn + totals.requests.claimedOnly,
+        ).toBe(totals.requests.total);
+      }
+      // The seed has anonymous calls, so the gap is real and explained, not zero by accident.
+      const all = await users.totals({ range: '24h' });
+      expect(all.requests.notSignedIn).toBeGreaterThan(0);
+      expect(all.requests.byPeople).toBeGreaterThan(0);
+    });
+  });
+
   describe('OverviewService.apps', () => {
     it('one row per registered app whose numbers match the scoped Overview', async () => {
       const dto = await overview.apps({ range: '24h' });

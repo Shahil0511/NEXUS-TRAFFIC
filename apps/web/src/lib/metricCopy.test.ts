@@ -24,6 +24,7 @@ const REQUIRED: readonly MetricKey[] = [
   'identifiedUsers',
   'uniqueUsers',
   'usersAffected',
+  'requestsWithoutPerson',
   'activeUsersNow',
   'dau',
   'wau',

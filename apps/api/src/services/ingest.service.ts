@@ -4,7 +4,7 @@
  * ingestServerEvents:
  *   ServerEventEnricher.enrichEnvelope ONCE (environment; ADR 0008)
  *   per event: serverEventSchema.safeParse → EventTimeGuard → ServerEventEnricher (→ warnings, PII)
- *   → isBlockedServerRoute (domain/ingest-blocklist.ts, ADR 0020: a blocked route is dropped silently —
+ *   → isBlockedServerRoute (domain/ingest-blocklist.ts, ADR 0020 routes + ADR 0021 bot probes: dropped silently —
  *     not stored, not counted as accepted or rejected, no live feed)
  *   → in-batch dedupe by eventId (later copies count as duplicates)
  *   → ApiRequestIngestRepository.insertBatch (unless dryRun)
@@ -260,7 +260,7 @@ export class IngestService {
         return;
       }
       const enriched = this.serverEnricher.enrich(parsed.data, ctx, skew, envelopeInfo.environment);
-      if (isBlockedServerRoute(ctx.app.slug, enriched.row)) return; // ADR 0020: dropped, not stored, not counted
+      if (isBlockedServerRoute(ctx.app.slug, enriched.row)) return; // ADR 0020 / 0021: dropped, not stored, not counted
       batch.candidates.push({ index, row: enriched.row, piiFindings: enriched.piiFindings });
       for (const warning of enriched.warnings) batch.warnings.push({ index, ...warning });
     });

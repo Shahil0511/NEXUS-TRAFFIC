@@ -37,6 +37,8 @@ import {
   type UserSearchBody,
   type UserSummaryDto,
   type UserTimelineQuery,
+  type UserTotalsDto,
+  type UserTotalsQuery,
   wholeReportingDays,
 } from '@nexus/shared';
 
@@ -168,6 +170,39 @@ export class UserService {
       })),
       wau,
       mau,
+    };
+  }
+
+  /**
+   * Where the window's API calls come from: verified people (the People list's rows and the Σ of
+   * its "API calls" column) vs calls with no verified person, plus how many people. WHY: the list
+   * shows verified people only, so its column never adds up to the Overview total; this answer
+   * says by how much and why. The split is ONE statement (parts add up to the total). Counts only
+   * → MAX_COUNT_RANGE_MS.
+   * @see ../repositories/api-request-query.repository.ts ApiRequestQueryRepository.summarizeRequestIdentity
+   * @see ../repositories/web-event-query.repository.ts WebEventQueryRepository.countIdentifiedUsers
+   */
+  async totals(query: UserTotalsQuery): Promise<UserTotalsDto> {
+    const window = resolveQueryWindow(query, this.clock.now(), MAX_COUNT_RANGE_MS);
+    const filter = currentFilter(
+      window,
+      await this.appSlugs.resolve(query.app),
+      environmentsOf(query.env),
+    );
+
+    const [split, people] = await Promise.all([
+      this.requests.summarizeRequestIdentity(filter),
+      this.webEvents.countIdentifiedUsers(filter),
+    ]);
+    return {
+      window: toTimeWindowDto(window),
+      people,
+      requests: {
+        total: split.requests,
+        byPeople: split.by_people,
+        notSignedIn: split.not_signed_in,
+        claimedOnly: split.claimed_only,
+      },
     };
   }
 

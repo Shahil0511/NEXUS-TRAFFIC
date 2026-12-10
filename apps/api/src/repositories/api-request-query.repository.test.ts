@@ -235,6 +235,7 @@ function expectEveryTableEnvFiltered(text: string): void {
 const STAGING: FailureFilter = { ...FILTER, environments: ['staging'], errorCode: CODE };
 const READS: Record<string, (repo: ApiRequestQueryRepository) => Promise<unknown>> = {
   summarizeTraffic: (r) => r.summarizeTraffic(STAGING),
+  summarizeRequestIdentity: (r) => r.summarizeRequestIdentity(STAGING),
   summarizeTrafficByApp: (r) => r.summarizeTrafficByApp(STAGING),
   timeseries: (r) => r.timeseries(STAGING, 'hour'),
   listEndpointStats: (r) => r.listEndpointStats(STAGING, LIST_OPTIONS),
@@ -303,5 +304,34 @@ describe('ApiRequestQueryRepository coverage and breakdown', () => {
     expect(statement?.text).toContain('GROUP BY r.ua_device');
     expect(statement?.text).toContain('sum(count(*)) OVER ()::int8 AS total');
     expect(statement?.values).toEqual([FILTER.from, FILTER.to, 4]);
+  });
+});
+
+describe('summarizeRequestIdentity', () => {
+  it('splits the calls in ONE bounded statement: verified via IDENTIFIED_SQL, the rest by identity', async () => {
+    const { exec, repo } = build();
+    await repo.summarizeRequestIdentity({ ...FILTER, appId: 'a', environments: ['prod'] });
+    expect(exec.statements).toHaveLength(1);
+    const [statement] = exec.statements;
+    expect(statement?.text).toContain(
+      `count(*) FILTER (WHERE ${IDENTIFIED_SQL('r')}) AS by_people`,
+    );
+    expect(statement?.text).toContain(`NOT (${IDENTIFIED_SQL('r')})`);
+    expect(statement?.text).toContain("r.identity_source = 'client_claimed'");
+    expect(statement?.text).toContain('r.occurred_at >= $1');
+    expect(statement?.text).toContain('r.occurred_at < $2');
+    expect(statement?.text).toContain('r.app_id = $3');
+    expect(statement?.text).toContain('r.environment = ANY($4::text[])');
+    expect(statement?.values).toEqual([FILTER.from, FILTER.to, 'a', ['prod']]);
+  });
+
+  it('answers zeros when the statement returns no row', async () => {
+    const { repo } = build();
+    expect(await repo.summarizeRequestIdentity(FILTER)).toEqual({
+      requests: 0,
+      by_people: 0,
+      not_signed_in: 0,
+      claimed_only: 0,
+    });
   });
 });

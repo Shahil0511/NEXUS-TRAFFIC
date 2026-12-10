@@ -202,6 +202,23 @@ describe('IngestService.ingestServerEvents', () => {
     expect(liveFeed.recordApiRequests).toHaveBeenCalledWith(portalCtx.app, rows);
   });
 
+  it("drops an anonymous bot probe (404 / 405) of nexus-portal but keeps a person's 404 (ADR 0021)", async () => {
+    const portalCtx = ingestContext({ app: appRow({ slug: 'nexus-portal', base_path: null }) });
+    const probe = serverEvent({ path: '/.env', status: 404 });
+    const wrongMethod = serverEvent({ method: 'POST', path: '/', status: 405 });
+    const personMiss = serverEvent({ path: '/old-link', status: 404, userEmail: 'buyer@libas.in' });
+    const signIn = serverEvent({ path: '/login', status: 200 });
+    const result = await service.ingestServerEvents(envelope([probe, wrongMethod, personMiss, signIn]), portalCtx, {
+      dryRun: false,
+    });
+
+    expect(result.accepted).toBe(2);
+    const [rows] = apiRequests.insertBatch.mock.calls[0]!;
+    expect(rows.map((r) => r.eventId)).toEqual([personMiss.eventId, signIn.eventId]);
+    expect(counters.increment.mock.calls[0]?.[0]).toMatchObject({ accepted: 2, rejected: 0 });
+    expect(rejections.increment).not.toHaveBeenCalled();
+  });
+
   it('does not call the repository when the whole batch is blocked', async () => {
     const portalCtx = ingestContext({ app: appRow({ slug: 'nexus-portal', base_path: null }) });
     const result = await service.ingestServerEvents(

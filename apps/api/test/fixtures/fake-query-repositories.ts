@@ -37,6 +37,7 @@ import type {
   ToolUsageRows,
   TopPathRow,
   TrafficBucketRow,
+  RequestIdentityRow,
   TrafficSummaryRow,
   UserActivityBlockRow,
   UserActivityPatternRow,
@@ -69,6 +70,7 @@ export class FakeAppSlugs implements Pick<AppSlugResolver, 'resolve'> {
 
 type RequestQueryMethods =
   | 'summarizeTraffic'
+  | 'summarizeRequestIdentity'
   | 'timeseries'
   | 'listEndpointStats'
   | 'getEndpointDetail'
@@ -100,6 +102,17 @@ export class FakeApiRequestQueries implements Pick<ApiRequestQueryRepository, Re
   userTopEndpoints: UserEndpointRow[] = [];
   pageApiCalls: PageApiCallRow[] = [];
   breakdown: BreakdownRow[] = [];
+  requestIdentity: RequestIdentityRow = {
+    requests: 0,
+    by_people: 0,
+    not_signed_in: 0,
+    claimed_only: 0,
+  };
+
+  async summarizeRequestIdentity(filter: TrafficFilter): Promise<RequestIdentityRow> {
+    this.calls.push({ method: 'summarizeRequestIdentity', args: [filter] });
+    return this.requestIdentity;
+  }
 
   /** Returns `summaries` in call order (current window first, then previous). */
   async summarizeTraffic(filter: TrafficFilter): Promise<TrafficSummaryRow> {

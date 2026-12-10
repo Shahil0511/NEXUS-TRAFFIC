@@ -2,10 +2,11 @@ import { ROUTES } from '@nexus/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { collectRenderedText, findBannedWords } from '@/lib/neutralCopy';
-import { USER_KEY, userSummary } from '@/test/fixtures';
+import { PAGES, withQuery } from '@/lib/pages';
+import { USER_KEY, USER_TOTALS, userSummary } from '@/test/fixtures';
 import { routeUrl, server } from '@/test/msw';
 import { renderWithProviders } from '@/test/render';
 
@@ -33,7 +34,57 @@ function useUserHandlers(): URLSearchParams[] {
   return calls;
 }
 
+/** Every test: the opening sentence's totals (ROUTES.users.totals), with the query it was asked with. */
+let totalsCalls: URLSearchParams[] = [];
+beforeEach(() => {
+  totalsCalls = [];
+  server.use(
+    http.get(routeUrl(ROUTES.users.totals), ({ request }) => {
+      totalsCalls.push(new URL(request.url).searchParams);
+      return HttpResponse.json(USER_TOTALS);
+    }),
+  );
+});
+
 describe('UsersView', () => {
+  it('opens with the reconciliation: total API calls = verified people + no verified person', async () => {
+    useUserHandlers();
+    renderWithProviders(<UsersView />, { searchParams: '?range=7d&app=ebo-sales' });
+    const total = await screen.findByRole('link', { name: '29,507 API calls' });
+    expect(total.getAttribute('href')).toBe(
+      withQuery(PAGES.endpoints(), { app: 'ebo-sales', range: '7d' }),
+    );
+    const sentence = total.closest('p');
+    expect(sentence?.textContent).toContain(
+      '29,507 API calls in this range: 23,450 by 68 verified people and 6,057 with no verified person.',
+    );
+    expect(sentence?.textContent).toContain('57 of them carry an email only the browser claimed.');
+    expect(totalsCalls.at(-1)?.get('app')).toBe('ebo-sales');
+    expect(totalsCalls.at(-1)?.get('range')).toBe('7d');
+  });
+
+  it('shows a person once even when "Load more" returns them again (offset paging moved)', async () => {
+    server.use(
+      http.get(routeUrl(ROUTES.users.list), ({ request }) =>
+        new URL(request.url).searchParams.get('cursor') === NEXT_CURSOR
+          ? HttpResponse.json({
+              items: [
+                userSummary(),
+                userSummary({ userKey: SECOND_KEY, email: 'planner@libas.in' }),
+              ],
+              nextCursor: null,
+            })
+          : HttpResponse.json({ items: [userSummary()], nextCursor: NEXT_CURSOR }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<UsersView />);
+    await screen.findByText('buyer@libas.in');
+    await user.click(screen.getByRole('button', { name: /load more/i }));
+    expect(await screen.findByText('planner@libas.in')).toBeInTheDocument();
+    expect(screen.getAllByText('buyer@libas.in')).toHaveLength(1);
+  });
+
   it('lists verified users, each linked to its profile by the opaque userKey', async () => {
     useUserHandlers();
     renderWithProviders(<UsersView />, { searchParams: '?range=7d' });

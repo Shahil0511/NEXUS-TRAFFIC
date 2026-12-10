@@ -18,6 +18,64 @@ date, what was done, files touched, what's next, known issues.
 
 ---
 
+## 2026-12-10 — Bot probes of nexus-portal not stored (ADR 0021)
+
+Owner asked to block the bot paths of nexus-portal (`/.env`, `/.git/config`, …) like `/api/assure` and to delete the
+stored ones. Live check (30 days, read-only): 1,944 different paths, ~5,700 calls, all answered 404 (405 for
+`POST /`), none by a verified person; real routes fail anonymously with 400 / 401 / 403 and have people.
+
+**Done**
+- `domain/ingest-blocklist.ts`: `BOT_PROBE_APPS` (`nexus-portal`) + `BOT_PROBE_STATUS_CODES` (404, 405);
+  `isBlockedServerRoute` now answers listed routes (ADR 0020) OR a probe (no `userKey` and a probe status), so
+  `IngestService.prepare` is unchanged apart from its comment. A signed-in person's 404 is kept.
+- Tests: `ingest-blocklist.test.ts` (probes dropped, person's 404 kept, 200 / 302 / 400 / 401 / 403 / 5xx kept, other
+  apps untouched); one case in `ingest.service.test.ts` (not stored, not counted, not rejected).
+- ADR 0021 with the reviewed preview + `DELETE` statement; `03-code-navigation.md` updated.
+
+- **Cleanup done 2026-12-10 07:20 UTC** (on the owner's explicit request, from the dev machine): read-only preview,
+  then the ADR 0021 `DELETE` with a fixed `occurred_at < 2026-12-10T07:19:58.639Z` cutoff in one transaction, guarded
+  to roll back unless exactly the previewed count: **6,375 rows deleted** (404: 6,313, 405: 62; 2,607 paths; 0 rows
+  of a person). nexus-portal 26,754 → 20,379 rows; a re-run of the preview finds 0.
+
+**Open**
+- Until this code is deployed, new probes are still stored: after the deploy, run the ADR 0021 preview once more and
+  delete what arrived in between (same statement).
+
+---
+
+## 2026-12-10 — People list vs Overview total: the gap explained on screen (`users.totals`)
+
+The owner reported that adding up the People list's "API calls" column does not give the total API calls. Checked
+live (read-only, 7 days, every environment): Overview 29,507; Σ People column 23,450. Every app matched exactly
+except **nexus-portal** (15,793 vs 9,735): its calls with no verified person — `GET /login`, `GET /`,
+`/auth/microsoft/login`, `/logout`, `/robots.txt`, scanners (`/.env`, `/.git/config`, affiliate spam paths) and
+calls the portal makes without the user. **Not a counting bug**: the People list counts verified people only (by
+design), the Overview counts every call. The gap was simply invisible.
+
+**Done**
+- Contract: `ROUTES.users.totals` (`GET /v1/users/totals`), `userTotalsQuerySchema`, `UserTotalsDto`
+  (`people`, `requests.total / byPeople / notSignedIn / claimedOnly`).
+- API: `ApiRequestQueryRepository.summarizeRequestIdentity` (ONE statement, `IDENTIFIED_SQL` for people, so the
+  parts always add up to `summarizeTraffic`), `UserService.totals`, `UserController.totals`, route before
+  `/:userKey` on `...dashboard` (a count, not a person read).
+- Web: the People page opens with `peopleHeadline` — "29,507 API calls in this range: 23,450 by 68 verified people
+  and 6,057 with no verified person (i)." (total links to API Routes; claimed-only part added when > 0); metric
+  copy `requestsWithoutPerson`. Rows are de-duplicated by userKey across "Load more" (`uniquePeople`): offset
+  paging over "most recently active" can return a person twice while traffic arrives, which would double count.
+- Tests: SQL shape + environment filter (`api-request-query.repository.test.ts`), `UserService.totals`, route
+  contract + viewer access, `peopleHeadline.test.ts`, `UsersView.test.tsx` (sentence, link, dedupe), and a DB
+  reconciliation test (`analytics-queries.integration.test.ts`: Σ list = `byPeople`, parts = Overview total, per
+  app and overall). The pre-existing 5 s timeout of one ToolsView test (100 rows, fails on the full suite on
+  clean main too) is raised to 15 s.
+
+**Open**
+- The DB test was written but not run here (no Postgres on this machine by rule): run
+  `RUN_DB_TESTS=1 npm run test:db` before or after the push.
+- During the check one `GET /v1/users?range=24h` answered 503 once and 200 on retry; watch for it.
+- Follow-up done the same day: bot probes are no longer stored (ADR 0021).
+
+---
+
 ## 2026-11-30 — Deploy: clear stuck api/web containers and retry `up` once
 
 The deploy of 831d94d failed on the Windows server: Docker could not stop the old api container ("Error while

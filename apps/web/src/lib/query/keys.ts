@@ -28,6 +28,7 @@ import type {
   ToolUsageQuery,
   TopPathsQuery,
   UserActivityQuery,
+  UserTotalsQuery,
   UserDailyQuery,
   UserDayQuery,
   UserPatternQuery,
@@ -79,6 +80,7 @@ export const qk = {
     all: ['users'] as const,
     list: (q: UserListKeyQuery) => ['users', 'list', q] as const,
     activity: (q: UserActivityQuery) => ['users', 'activity', q] as const,
+    totals: (q: UserTotalsQuery) => ['users', 'totals', q] as const,
     /** The search text is part of the in-memory key only — never of a URL. */
     search: (q: UserSearchKeyBody) => ['users', 'search', q] as const,
     profile: (userKey: string, q: UserProfileQuery) => ['users', 'profile', userKey, q] as const,

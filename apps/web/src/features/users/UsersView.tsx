@@ -8,12 +8,14 @@ import { useMemo, useState } from 'react';
 import { AppChipList } from '@/components/AppChip';
 import { DataTable, type DataTableColumn } from '@/components/DataTable';
 import { EmptyState } from '@/components/EmptyState';
+import { HeadlineSentence } from '@/components/HeadlineSentence';
 import { ErrorState } from '@/components/ErrorState';
 import { LoadMoreButton } from '@/components/LoadMoreButton';
 import { PageHeader } from '@/components/PageHeader';
 import { RelativeTime } from '@/components/RelativeTime';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { WidenRangeButton } from '@/components/WidenRangeButton';
 import { filterLinkQuery, useGlobalFilters } from '@/features/filters/useGlobalFilters';
 import { useCanOpenPersonPages } from '@/features/me/useCanOpenPersonPages';
@@ -22,9 +24,11 @@ import { METRIC_COPY, metricInfo } from '@/lib/metricCopy';
 import { PAGES, withQuery } from '@/lib/pages';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 
+import { peopleHeadline, uniquePeople } from './peopleHeadline';
 import { useUserList } from './useUserList';
 import { useUserListParams } from './useUserListParams';
 import { useUserSearch } from './useUserSearch';
+import { useUserTotals } from './useUserTotals';
 
 const SEARCH_DEBOUNCE_MS = 300;
 /** Rows per "Load more". */
@@ -143,6 +147,8 @@ export function userColumns(
  * server-side by any column but Person (`?sort=&dir=`, default most recently active), with the apps each uses. Browser-claimed emails are never users — they
  * appear, flagged, on sessions. The email search is sent in a POST body and kept in React state
  * only: an email never lands in the URL, the browser history or an access log (ADR 0006).
+ * The opening sentence (peopleHeadline) splits the range's API calls into those of verified people
+ * and those with no verified person, so this list and the Overview total reconcile on screen.
  */
 export function UsersView() {
   const { filters } = useGlobalFilters();
@@ -158,9 +164,14 @@ export function UsersView() {
   );
   const query = searching ? found : listed;
 
-  const rows = useMemo(() => query.data?.pages.flatMap((page) => page.items), [query.data]);
+  const totals = useUserTotals(filters);
+  const rows = useMemo(
+    () => (query.data ? uniquePeople(query.data.pages.flatMap((page) => page.items)) : undefined),
+    [query.data],
+  );
   const canOpenPerson = useCanOpenPersonPages();
   const columns = useMemo(() => userColumns(filters, canOpenPerson), [filters, canOpenPerson]);
+  const linkQuery = filterLinkQuery(filters);
 
   return (
     <div className="space-y-6">
@@ -171,6 +182,16 @@ export function UsersView() {
             <ShieldCheck className="size-3.5" aria-hidden="true" />
             Verified identities only (SSO or app-attested) — browser claims are never counted
           </span>
+        }
+        headline={
+          totals.data ? (
+            <HeadlineSentence
+              parts={peopleHeadline(totals.data, linkQuery)}
+              className="break-words"
+            />
+          ) : totals.isPending ? (
+            <Skeleton className="h-7 w-full max-w-xl" />
+          ) : null
         }
         actions={
           <label className="relative block w-full sm:w-72">

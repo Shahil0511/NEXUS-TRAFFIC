@@ -22,7 +22,13 @@
  * @see ../../migrations/0007_event_environment_and_client_context.sql (environment)
  * @see ../../migrations/0002_apps_and_api_keys.sql (traffic.apps, joined for the public slug)
  */
-import type { Grain, ServerBreakdownDimension, ServerEventKind, StatusClass } from '@nexus/shared';
+import type {
+  Grain,
+  IdentitySource,
+  ServerBreakdownDimension,
+  ServerEventKind,
+  StatusClass,
+} from '@nexus/shared';
 import type { Pool } from 'pg';
 
 import type { Executor } from '../db/executor';
@@ -41,6 +47,7 @@ import type {
   EndpointDetailRows,
   PageApiCallRow,
   EndpointStatsRow,
+  RequestIdentityRow,
   ErrorCodeCountRow,
   ErrorSummaryRows,
   ErrorTotalsRow,
@@ -62,6 +69,9 @@ export const TOP_FAILING_ENDPOINTS_LIMIT = 10;
 export const TOP_USERS_LIMIT = 10;
 /** How many app error codes the Errors page "Error codes" panel lists. */
 export const TOP_ERROR_CODES_LIMIT = 10;
+
+/** The identity of a call whose email only the browser claimed (IDENTITY_SOURCE_VALUES). */
+const CLAIMED_SOURCE: IdentitySource = 'client_claimed';
 
 /** The only kind that counts for latency (SERVER_EVENT_KIND_VALUES; streams are excluded). */
 const LATENCY_KIND: ServerEventKind = 'http';
@@ -234,6 +244,32 @@ export class ApiRequestQueryRepository {
       params.values,
     );
     return rows[0] ?? { requests: 0, errors: 0, p95_ms: null };
+  }
+
+  /**
+   * The window's API calls split by who made them: a verified person (IDENTIFIED_SQL, the rows the
+   * People list counts), nobody (anonymous: login pages, bots, server-to-server calls) or a
+   * browser-claimed email only. ONE scan, so the three parts always add up to `requests` — the
+   * same number summarizeTraffic answers for the same filter.
+   * @see ./coverage-predicates.ts IDENTIFIED_SQL
+   */
+  async summarizeRequestIdentity(
+    filter: TrafficFilter,
+    exec: Executor = this.db,
+  ): Promise<RequestIdentityRow> {
+    const params = new ParamList();
+    const noPerson = `NOT (${IDENTIFIED_SQL('r')})`;
+    const claimed = `r.identity_source = '${CLAIMED_SOURCE}'`;
+    const { rows } = await exec.query<RequestIdentityRow>(
+      `SELECT count(*) AS requests,
+              count(*) FILTER (WHERE ${IDENTIFIED_SQL('r')}) AS by_people,
+              count(*) FILTER (WHERE ${noPerson} AND r.identity_source IS DISTINCT FROM '${CLAIMED_SOURCE}') AS not_signed_in,
+              count(*) FILTER (WHERE ${noPerson} AND ${claimed}) AS claimed_only
+         FROM traffic.api_requests r
+        WHERE ${scopeConditions(filter, params).join(' AND ')}`,
+      params.values,
+    );
+    return rows[0] ?? { requests: 0, by_people: 0, not_signed_in: 0, claimed_only: 0 };
   }
 
   /**

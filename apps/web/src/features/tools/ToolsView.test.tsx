@@ -150,6 +150,8 @@ describe('ToolsView', () => {
     expect(findBannedWords(collectRenderedText(document.body))).toEqual([]);
   });
 
+  // WHY the longer timeout: it renders 100 rows with sparklines and re-filters them on every typed
+  // key; under the full parallel suite that takes about 5 s and hit the default 5 s limit.
   it('notes a capped list, words the sentence as a bound and filters the loaded rows by name on the client only', async () => {
     const base = TOOL_USAGE.items[0]!;
     const items = Array.from({ length: 100 }, (_, index) => ({
@@ -179,7 +181,7 @@ describe('ToolsView', () => {
     expect(seen).toHaveLength(1);
     expect(urls).toEqual([]);
     expect(findBannedWords(collectRenderedText(document.body))).toEqual([]);
-  });
+  }, 15_000);
 
   it('"Clear filter" restores every row and puts focus back in the search box', async () => {
     serveTools();

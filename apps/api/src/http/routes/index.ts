@@ -40,6 +40,7 @@ import {
   updateAppBodySchema,
   updateSdkConfigBodySchema,
   userActivityQuerySchema,
+  userTotalsQuerySchema,
   userDailyQuerySchema,
   userDayQuerySchema,
   userDevicesQuerySchema,
@@ -242,6 +243,13 @@ export function buildRouter(c: Container): Router {
     ...dashboard,
     validateQuery(userActivityQuerySchema),
     ctl.users.activity,
+  );
+  // Before `/:userKey` too. A count of calls, not of one person: open to viewers like the list.
+  r.get(
+    ROUTES.users.totals.path,
+    ...dashboard,
+    validateQuery(userTotalsQuerySchema),
+    ctl.users.totals,
   );
   // POST so the typed email stays out of the URL (ADR 0006); registered before `/:userKey`.
   r.post(

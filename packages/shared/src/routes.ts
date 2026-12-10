@@ -89,6 +89,11 @@ export const ROUTES = {
     /** Daily active users over the window + WAU/MAU. Registered BEFORE `/:userKey`. */
     activity: { method: 'GET', path: '/v1/users/activity' },
     /**
+     * Where the window's API calls come from: verified people (the People list) vs no verified
+     * person, so the list's column and the Overview total reconcile. Registered BEFORE `/:userKey`.
+     */
+    totals: { method: 'GET', path: '/v1/users/totals' },
+    /**
      * Email search. POST on purpose: a typed email never travels in a URL, so it never reaches an
      * access log (ADR 0006). A read, not a mutation.
      */

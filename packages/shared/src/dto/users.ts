@@ -70,6 +70,27 @@ export interface UserActivityDto {
 }
 
 /**
+ * GET ROUTES.users.totals — where the window's API calls come from. The People list shows
+ * verified people only, so its "API calls" column adds up to `requests.byPeople`, never to the
+ * Overview total: `total = byPeople + notSignedIn + claimedOnly`, always (one statement).
+ */
+export interface UserTotalsDto {
+  window: TimeWindowDto;
+  /** Distinct verified people active in the window (API calls or browser events): the list's rows. */
+  people: number;
+  requests: {
+    /** Every API call in scope — the Overview "API calls" number. */
+    total: number;
+    /** Calls of a verified person (SSO cookie or app-attested): Σ of the list's column. */
+    byPeople: number;
+    /** Calls with no identity at all: login and sign-in pages, bots, server-to-server calls. */
+    notSignedIn: number;
+    /** Calls whose email only the browser claimed (never counted as a person). */
+    claimedOnly: number;
+  };
+}
+
+/**
  * One (device type, browser, operating system) combination a user was seen on in the window,
  * over API calls AND browser events (`ua_device`, `ua_browser`, `ua_os` exist on both). null = not
  * known (no or unparsed User-Agent).

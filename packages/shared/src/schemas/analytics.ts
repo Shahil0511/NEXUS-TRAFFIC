@@ -151,6 +151,10 @@ export type UserSearchBody = z.infer<typeof userSearchBodySchema>;
 export const userActivityQuerySchema = timeWindowQuerySchema;
 export type UserActivityQuery = z.infer<typeof userActivityQuerySchema>;
 
+/** The People page's totals line: same window, app and env as the list. */
+export const userTotalsQuerySchema = timeWindowQuerySchema;
+export type UserTotalsQuery = z.infer<typeof userTotalsQuerySchema>;
+
 export const userKeyParamsSchema = z.object({ userKey: userKeySchema });
 export type UserKeyParams = z.infer<typeof userKeyParamsSchema>;
 

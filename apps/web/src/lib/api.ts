@@ -91,6 +91,8 @@ import {
   type UserSearchBody,
   type UserSummaryDto,
   type UserTimelineQuery,
+  type UserTotalsDto,
+  type UserTotalsQuery,
   type WindowedListDto,
 } from '@nexus/shared';
 
@@ -254,6 +256,8 @@ export const api = {
       request<CursorPage<UserSummaryDto>>(ROUTES.users.list, q, o),
     activity: (q: UserActivityQuery, o?: CallOptions) =>
       request<UserActivityDto>(ROUTES.users.activity, q, o),
+    totals: (q: UserTotalsQuery, o?: CallOptions) =>
+      request<UserTotalsDto>(ROUTES.users.totals, q, o),
     /** POST: the typed email travels in the body, never in a URL (ADR 0006). */
     search: (body: UserSearchBody, o?: CallOptions) =>
       request<CursorPage<UserSummaryDto>>(ROUTES.users.search, undefined, { ...o, body }),

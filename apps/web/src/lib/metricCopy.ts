@@ -123,6 +123,12 @@ export const METRIC_COPY = {
     short: 'Distinct verified people who used this in the time range.',
     long: 'Each person counts once however often they came back. Anonymous traffic is not included.',
   },
+  requestsWithoutPerson: {
+    label: 'API calls with no verified person',
+    short:
+      'API calls no verified person made: sign-in and logout pages, bots, background and server-to-server calls.',
+    long: `The ${navLabel('users')} list counts verified people only, so its API calls add up to the total minus these.`,
+  },
   usersAffected: {
     label: 'Users affected',
     short: 'Distinct verified people who got at least one failed request.',

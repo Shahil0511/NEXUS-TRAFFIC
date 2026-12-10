@@ -214,6 +214,7 @@ describe('the access log is admin-only, the lists of people are not', () => {
   it.each([
     ['users.list', ROUTES.users.list],
     ['users.activity', ROUTES.users.activity],
+    ['users.totals', ROUTES.users.totals],
   ] as const)('%s: 200 for a non-admin', async (id, route) => {
     const res = await send(route, 'viewer');
     expect(res.status).toBe(200);

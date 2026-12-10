@@ -14,6 +14,7 @@ import {
   userProfileQuerySchema,
   userSearchBodySchema,
   userTimelineQuerySchema,
+  userTotalsQuerySchema,
 } from '@nexus/shared';
 import type { RequestHandler } from 'express';
 
@@ -37,6 +38,14 @@ export class UserController {
   activity: RequestHandler = async (_req, res) => {
     requireViewer(res);
     const body = await this.users.activity(validQuery(res, userActivityQuerySchema));
+    res.setHeader(CACHE_CONTROL_HEADER, DASHBOARD_ANALYTICS_CACHE);
+    res.json(body);
+  };
+
+  /** @see ../../services/user.service.ts UserService.totals */
+  totals: RequestHandler = async (_req, res) => {
+    requireViewer(res);
+    const body = await this.users.totals(validQuery(res, userTotalsQuerySchema));
     res.setHeader(CACHE_CONTROL_HEADER, DASHBOARD_ANALYTICS_CACHE);
     res.json(body);
   };

@@ -128,6 +128,20 @@ export interface TrafficSummaryRow {
  * The API-call half of one app's row on the Applications page.
  * @see ../repositories/api-request-query.repository.ts ApiRequestQueryRepository.summarizeTrafficByApp
  */
+/**
+ * API calls of the window split by who made them (ApiRequestQueryRepository.summarizeRequestIdentity).
+ * The three parts are disjoint and always add up to `requests`.
+ */
+export interface RequestIdentityRow {
+  requests: number;
+  /** Calls with a verified user (user_key IS NOT NULL ⇔ sso_cookie / app_attested). */
+  by_people: number;
+  /** Calls without user_key whose identity is `anonymous`. */
+  not_signed_in: number;
+  /** Calls without user_key whose email only the browser claimed (`client_claimed`). */
+  claimed_only: number;
+}
+
 export interface AppTrafficRow extends TrafficSummaryRow {
   app_id: string;
   last_event_at: Date | null;

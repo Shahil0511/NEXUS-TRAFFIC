@@ -139,6 +139,7 @@ describe('ROUTES ↔ buildRouter', () => {
     expect(literal.map((route) => route.path).sort()).toEqual([
       '/v1/users/activity',
       '/v1/users/search',
+      '/v1/users/totals',
     ]);
     for (const route of literal) expect(indexOf(route)).toBeLessThan(profileAt);
   });

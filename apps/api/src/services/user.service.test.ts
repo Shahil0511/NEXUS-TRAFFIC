@@ -248,6 +248,33 @@ describe('UserService.activity', () => {
   });
 });
 
+describe('UserService.totals', () => {
+  it('splits the API calls by who made them and counts the verified people, same filter for both', async () => {
+    const { service, webEvents, requests } = build();
+    requests.requestIdentity = { requests: 100, by_people: 70, not_signed_in: 25, claimed_only: 5 };
+    webEvents.identifiedUsers = [12];
+    const dto = await service.totals({ range: '7d', app: KNOWN_APP_SLUG });
+    expect(dto.people).toBe(12);
+    expect(dto.requests).toEqual({ total: 100, byPeople: 70, notSignedIn: 25, claimedOnly: 5 });
+    expect(dto.requests.byPeople + dto.requests.notSignedIn + dto.requests.claimedOnly).toBe(
+      dto.requests.total,
+    );
+    const [split] = requests.argsOf('summarizeRequestIdentity').map((args) => args[0]);
+    const [people] = webEvents.argsOf('countIdentifiedUsers').map((args) => args[0]);
+    expect(split).toMatchObject({ appId: KNOWN_APP_ID, to: NOW });
+    expect(people).toEqual(split);
+    expect(dto.window.to).toBe(NOW.toISOString());
+  });
+
+  it('refuses a range above MAX_COUNT_RANGE_MS like the People list', async () => {
+    const { service } = build();
+    const from = new Date(NOW.getTime() - MAX_COUNT_RANGE_MS - 86_400_000).toISOString();
+    await expect(
+      service.totals({ range: 'custom', from, to: NOW.toISOString() }),
+    ).rejects.toBeInstanceOf(BadRequestError);
+  });
+});
+
 describe('UserService.profile (routes and apps)', () => {
   it("adds the user's top API routes from the request repository", async () => {
     const { service, webEvents, requests } = build();
