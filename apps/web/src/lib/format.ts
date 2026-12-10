@@ -51,9 +51,6 @@ const isoPartsFormat = new Intl.DateTimeFormat('en-CA', {
   year: 'numeric',
   month: '2-digit',
   day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
 });
 
 const compactFormat = new Intl.NumberFormat(LOCALE, {
@@ -116,17 +113,17 @@ export function formatDeltaPct(value: number | null | undefined): string {
   return `${sign}${Math.abs(value).toFixed(1)}%`;
 }
 
-/** ISO instant → the IST value of an <input type="datetime-local"> ("2026-10-01T14:05"). */
-export function toIstInputValue(iso: string): string {
+/** ISO instant → its IST calendar day ("2026-10-01T20:00:00Z" → "2026-10-02"). */
+export function toIstDay(iso: string): string {
   const parts = Object.fromEntries(
     isoPartsFormat.formatToParts(new Date(iso)).map((part) => [part.type, part.value]),
   );
-  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+  return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-/** <input type="datetime-local"> value read as IST → ISO with offset ("…T14:05:00+05:30"). */
-export function fromIstInputValue(value: string): string {
-  return `${value}:00${REPORTING_UTC_OFFSET}`;
+/** IST calendar day → ISO of its 00:00 IST ("2026-10-02" → "2026-10-02T00:00:00+05:30"). */
+export function istDayStart(day: string): string {
+  return `${day}T00:00:00${REPORTING_UTC_OFFSET}`;
 }
 
 const windowBoundFormat = new Intl.DateTimeFormat(LOCALE, {

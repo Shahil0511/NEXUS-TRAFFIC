@@ -1,3 +1,4 @@
+import { PORTAL_HOME_PATH } from '@nexus/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -29,6 +30,16 @@ describe('MobileNav', () => {
     const errors = within(nav).getByRole('link', { name: /^Problems/ });
     expect(errors).toHaveAttribute('aria-current', 'page');
     expect(errors).toHaveAttribute('href', `${PAGES.errors()}?app=ebo-sales&range=7d`);
+  });
+
+  it('leads the logo to the Nexus portal home, outside the dashboard', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<MobileNav />);
+    await user.click(screen.getByRole('button', { name: 'Open navigation' }));
+
+    const sheet = await screen.findByRole('dialog', { name: 'Data Nexus Traffic' });
+    const home = within(sheet).getByRole('link', { name: 'Libas Data Nexus — portal home' });
+    expect(home).toHaveAttribute('href', PORTAL_HOME_PATH);
   });
 
   it('closes on Escape and returns focus to the menu button', async () => {

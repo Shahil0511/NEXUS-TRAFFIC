@@ -18,9 +18,9 @@ import {
   formatOsName,
   formatPercent,
   formatWindowCaption,
-  fromIstInputValue,
+  istDayStart,
   perGrain,
-  toIstInputValue,
+  toIstDay,
   UNKNOWN_COUNTRY,
   withUnit,
 } from './format';
@@ -61,12 +61,11 @@ describe('format helpers', () => {
     expect(formatPercent(3.456)).toBe('3.5%');
   });
 
-  it('round-trips datetime-local values through IST', () => {
-    expect(toIstInputValue('2026-10-01T08:35:00Z')).toBe('2026-10-01T14:05');
-    expect(fromIstInputValue('2026-10-01T14:05')).toBe('2026-10-01T14:05:00+05:30');
-    expect(new Date(fromIstInputValue('2026-10-01T14:05')).toISOString()).toBe(
-      '2026-10-01T08:35:00.000Z',
-    );
+  it('reads the IST calendar day of an instant and its 00:00 IST', () => {
+    expect(toIstDay('2026-10-01T08:35:00Z')).toBe('2026-10-01');
+    expect(toIstDay('2026-10-01T18:30:00Z')).toBe('2026-10-02');
+    expect(istDayStart('2026-10-02')).toBe('2026-10-02T00:00:00+05:30');
+    expect(new Date(istDayStart('2026-10-02')).toISOString()).toBe('2026-10-01T18:30:00.000Z');
   });
 
   it('captions a response window with its grain', () => {

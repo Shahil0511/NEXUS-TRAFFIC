@@ -439,7 +439,10 @@ and renders `apps/web/src/components/PageEnd.tsx` under it: "Still loading…" d
 above" while a `LoadMoreButton` list has more (`useOpenListMarker`), else "End of <page>". The `today` preset
 (`RANGE_VALUES`) resolves in `packages/shared/src/time-window.ts` (`resolveTimeWindow`; `elapsedTo` for
 comparisons and gap filling, `wholeReportingDays` for the person page's Daily activity). The sidebar brand is `apps/web/src/components/LibasLogo.tsx` (mask of
-`public/brand/libas-logo.png`); the light under the mouse on cards is `apps/web/src/components/CursorSpotlight.tsx`
+`public/brand/libas-logo.png`); in the sidebar and the mobile sheet it is a plain `<a>` to `PORTAL_HOME_PATH`
+(`packages/shared/src/constants/time.ts`: the portal home, https://nexus.libas.in/, outside the basePath). The
+"Custom" range is a calendar of whole IST days, no time (`features/filters/RangeCalendar.tsx`, pure day maths in
+`features/filters/calendarDays.ts`; `windowOfDays` = 00:00 IST of the first day → 00:00 IST after the last); the light under the mouse on cards is `apps/web/src/components/CursorSpotlight.tsx`
 (mounted in `AppProviders`, CSS `::after` in `globals.css`). Light is the default theme; sidebar colours are the
 `--sidebar*` tokens in `globals.css`.
 

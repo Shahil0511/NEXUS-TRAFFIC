@@ -1,5 +1,6 @@
 'use client';
 
+import { PORTAL_HOME_PATH } from '@nexus/shared';
 import { Clock, Menu } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -148,7 +149,14 @@ export function MobileNav({ className }: { className?: string }) {
       </DialogTrigger>
       <DialogContent className="top-0 left-0 h-dvh max-h-dvh w-72 max-w-[85vw] translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none rounded-r-xl bg-sidebar p-0 text-sidebar-foreground data-[state=open]:slide-in-from-left data-[state=open]:zoom-in-100">
         <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-sidebar-border px-4 pr-12">
-          <LibasLogo className="size-8 text-sidebar-title" />
+          {/* A plain <a>: the portal home lives outside the basePath, which next/link would add. */}
+          <a
+            href={PORTAL_HOME_PATH}
+            aria-label="Libas Data Nexus — portal home"
+            className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          >
+            <LibasLogo className="size-8 text-sidebar-title" />
+          </a>
           <DialogTitle className="font-heading text-base font-bold text-sidebar-title">
             Data Nexus Traffic
           </DialogTitle>

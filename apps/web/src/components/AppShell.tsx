@@ -1,8 +1,8 @@
 'use client';
 
 import { useIsFetching } from '@tanstack/react-query';
+import { PORTAL_HOME_PATH } from '@nexus/shared';
 import { Clock } from 'lucide-react';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
@@ -16,9 +16,7 @@ import { ViewerBadge } from '@/components/ViewerBadge';
 import { AppSelect } from '@/features/filters/AppSelect';
 import { EnvironmentSelect } from '@/features/filters/EnvironmentSelect';
 import { RangePicker } from '@/features/filters/RangePicker';
-import { filterLinkQuery, useGlobalFilters } from '@/features/filters/useGlobalFilters';
 import { pageFiltersFor } from '@/lib/nav';
-import { PAGES, withQuery } from '@/lib/pages';
 import { cn } from '@/lib/utils';
 
 /** Target of the skip link; the <main> landmark carries it. */
@@ -65,13 +63,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 /** WHY: the md+ navigation rail (labels from lg); below md MobileNav takes over. */
 function Sidebar() {
-  const { filters } = useGlobalFilters();
   return (
     <aside className="sticky top-0 hidden h-screen w-16 shrink-0 flex-col border-r border-sidebar-border bg-sidebar bg-[radial-gradient(120%_60%_at_0%_0%,var(--sidebar-glow),transparent_60%)] text-sidebar-foreground md:flex lg:w-60">
-      <Link
-        href={withQuery(PAGES.overview(), filterLinkQuery(filters))}
+      {/* A plain <a>: the portal home lives outside the basePath, which next/link would add. */}
+      <a
+        href={PORTAL_HOME_PATH}
         className="flex h-16 items-center gap-2.5 border-b border-sidebar-border px-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-        aria-label="Data Nexus Traffic — Overview"
+        aria-label="Libas Data Nexus — portal home"
       >
         <LibasLogo className="size-9 text-sidebar-title" />
         <span className="hidden min-w-0 flex-col leading-tight lg:flex">
@@ -80,7 +78,7 @@ function Sidebar() {
           </span>
           <span className="font-heading text-lg font-bold text-sidebar-title">Traffic</span>
         </span>
-      </Link>
+      </a>
       <DashboardNav variant="rail" className="flex-1" />
       <p className="hidden items-center gap-1.5 border-t border-sidebar-border px-4 py-3 text-2xs text-sidebar-muted lg:flex">
         <Clock className="size-3" aria-hidden="true" />

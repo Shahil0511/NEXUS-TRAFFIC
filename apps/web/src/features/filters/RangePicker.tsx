@@ -11,7 +11,6 @@ import { CalendarRange, Clock } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
 import {
@@ -21,9 +20,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { formatDateTime, fromIstInputValue, toIstInputValue } from '@/lib/format';
+import { formatBucket, istDayStart, toIstDay } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
+import {
+  daysBetween,
+  daysOfWindow,
+  nextSelection,
+  windowOfDays,
+  type CalendarSelection,
+  type DayRange,
+} from './calendarDays';
+import { RangeCalendar } from './RangeCalendar';
 import { RANGE_LABELS } from './rangeLabels';
 import { useGlobalFilters } from './useGlobalFilters';
 
@@ -51,16 +59,22 @@ export function presetOptions(maxRangeMs: number): SegmentedOption<PresetRange>[
   });
 }
 
-/** "1 Oct, 09:00 → 2 Oct, 18:30" for the custom button label. */
-function customLabel(from: string | undefined, to: string | undefined): string {
+/** "1 Oct → 5 Oct" (or "1 Oct" for one day) for the custom button label: whole IST days, no time. */
+export function customLabel(from: string | undefined, to: string | undefined): string {
   if (!from || !to) return RANGE_LABELS.custom.label;
-  return `${formatDateTime(from)} → ${formatDateTime(to)}`;
+  return daysLabel(daysOfWindow(from, to));
+}
+
+/** "1 Oct → 5 Oct", or "1 Oct" when both ends are the same day. */
+function daysLabel({ start, end }: DayRange): string {
+  const day = (value: string) => formatBucket(istDayStart(value), 'day');
+  return start === end ? day(start) : `${day(start)} → ${day(end)}`;
 }
 
 /**
  * WHY: the global time window. Presets are one click (segmented control, arrow keys move between
  * them) from xl; below xl the same presets sit in a compact select so the top bar never overflows.
- * "Custom" opens a popover with two IST datetime fields. The values land in the URL via
+ * "Custom" opens a calendar of whole IST days (first day, last day — no time). The values land in the URL via
  * useGlobalFilters, so every query key — and the shared link — changes with them. Presets longer
  * than the page's `maxRangeMs` (the API's cap for its queries) are disabled, not hidden.
  */
@@ -98,6 +112,7 @@ export function RangePicker({
         label={isCustom ? customLabel(filters.from, filters.to) : RANGE_LABELS.custom.label}
         initialFrom={filters.from}
         initialTo={filters.to}
+        maxDays={Math.floor(maxRangeMs / DAY_MS)}
         onApply={setCustomRange}
       />
     </div>
@@ -147,13 +162,14 @@ interface CustomRangePopoverProps {
   label: string;
   initialFrom: string | undefined;
   initialTo: string | undefined;
+  /** Longest range the page accepts, in whole days. */
+  maxDays: number;
   onApply: (fromIso: string, toIso: string) => void;
 }
 
-/** Default custom window: the last 24 h, so the fields never start empty. */
-function defaultBounds(): { from: string; to: string } {
-  const now = Date.now();
-  return { from: new Date(now - DAY_MS).toISOString(), to: new Date(now).toISOString() };
+/** "5 days" / "1 day". */
+function dayCount(days: number): string {
+  return days === 1 ? '1 day' : `${days} days`;
 }
 
 function CustomRangePopover({
@@ -161,26 +177,36 @@ function CustomRangePopover({
   label,
   initialFrom,
   initialTo,
+  maxDays,
   onApply,
 }: CustomRangePopoverProps) {
   const [open, setOpen] = useState(false);
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const invalid = from !== '' && to !== '' && from >= to;
+  const [today, setToday] = useState('');
+  const [month, setMonth] = useState('');
+  const [selection, setSelection] = useState<CalendarSelection | null>(null);
 
   const handleOpenChange = (next: boolean) => {
     if (next) {
-      const fallback = defaultBounds();
-      setFrom(toIstInputValue(initialFrom ?? fallback.from));
-      setTo(toIstInputValue(initialTo ?? fallback.to));
+      const now = toIstDay(new Date().toISOString());
+      const current = initialFrom && initialTo ? daysOfWindow(initialFrom, initialTo) : null;
+      setToday(now);
+      setSelection(current);
+      setMonth((current?.end ?? now).slice(0, 7));
     }
     setOpen(next);
   };
 
+  const pick = (day: string) => setSelection((current) => nextSelection(current, day));
+
+  /** One picked day is a range of that day. */
+  const chosen: DayRange | null = selection
+    ? { start: selection.start, end: selection.end ?? selection.start }
+    : null;
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!from || !to || invalid) return;
-    onApply(fromIstInputValue(from), fromIstInputValue(to));
+    if (!chosen) return;
+    const { from, to } = windowOfDays(chosen);
+    onApply(from, to);
     setOpen(false);
   };
 
@@ -199,33 +225,24 @@ function CustomRangePopover({
           <span className="hidden truncate text-xs sm:inline">{label}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent aria-label="Custom range">
+      <PopoverContent aria-label="Custom range" className="w-auto">
         <form onSubmit={handleSubmit} className="space-y-3">
-          <p className="text-xs font-semibold">Custom range (IST)</p>
-          <label className="block space-y-1 text-xs text-muted-foreground">
-            <span>From</span>
-            <Input
-              type="datetime-local"
-              value={from}
-              onChange={(event) => setFrom(event.target.value)}
-              required
+          <p className="text-xs font-semibold">Custom range (IST days)</p>
+          {open && month ? (
+            <RangeCalendar
+              month={month}
+              onMonthChange={setMonth}
+              selection={selection}
+              onPick={pick}
+              today={today}
+              maxDays={maxDays}
             />
-          </label>
-          <label className="block space-y-1 text-xs text-muted-foreground">
-            <span>To</span>
-            <Input
-              type="datetime-local"
-              value={to}
-              onChange={(event) => setTo(event.target.value)}
-              required
-              aria-invalid={invalid}
-            />
-          </label>
-          {invalid ? (
-            <p role="alert" className="text-xs text-destructive">
-              “From” must be before “To”.
-            </p>
           ) : null}
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            {chosen
+              ? `${daysLabel(chosen)} · ${dayCount(daysBetween(chosen.start, chosen.end))}`
+              : 'Pick the first day, then the last.'}
+          </p>
           <p className="text-2xs leading-relaxed text-muted-foreground">
             Latency views cover at most {MAX_PERCENTILE_RANGE_MS / DAY_MS} days, counts at most{' '}
             {MAX_COUNT_RANGE_MS / DAY_MS} days.
@@ -234,7 +251,7 @@ function CustomRangePopover({
             <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={invalid}>
+            <Button type="submit" size="sm" disabled={!chosen}>
               Apply
             </Button>
           </div>

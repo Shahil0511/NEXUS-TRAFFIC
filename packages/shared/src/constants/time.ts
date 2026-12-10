@@ -8,6 +8,12 @@
 
 /** Public URL prefix on nexus.libas.in. nginx strips it for /traffic/api and /traffic/socket.io. */
 export const PUBLIC_BASE_PATH = '/traffic';
+/**
+ * The Nexus portal's home page: the root of the same origin, OUTSIDE PUBLIC_BASE_PATH
+ * (https://nexus.libas.in/). The dashboard's logo leads there; use a plain <a>, never next/link,
+ * which would prefix the basePath.
+ */
+export const PORTAL_HOME_PATH = '/';
 
 export const REPORTING_TIME_ZONE = 'Asia/Kolkata';
 /** Fixed offset of REPORTING_TIME_ZONE (India has no DST) — used as the date_bin origin. */
@@ -19,7 +25,17 @@ export const REPORTING_UTC_OFFSET_MS = 330 * 60_000;
  * `today` is the current IST calendar day, 00:00 up to the next 00:00 (it ends in the future, so a
  * chart shows the whole day); every other preset is a rolling window ending now.
  */
-export const RANGE_VALUES = ['today', '15m', '1h', '6h', '24h', '7d', '30d', '90d', 'custom'] as const;
+export const RANGE_VALUES = [
+  'today',
+  '15m',
+  '1h',
+  '6h',
+  '24h',
+  '7d',
+  '30d',
+  '90d',
+  'custom',
+] as const;
 export type RangePreset = (typeof RANGE_VALUES)[number];
 
 const MINUTE = 60_000;

@@ -18,6 +18,27 @@ date, what was done, files touched, what's next, known issues.
 
 ---
 
+## 2026-12-10 — Logo to the portal home; custom range as a calendar of days
+
+Owner asks: the logo leads to https://nexus.libas.in/; the date filter is a calendar with no time.
+
+**Done**
+- `PORTAL_HOME_PATH` ('/', shared): the sidebar logo (was a link to Overview) and the mobile sheet's logo are plain
+  `<a>` to it, so next/link cannot add the `/traffic` basePath.
+- The "Custom" popover's two datetime fields are replaced by `RangeCalendar` (one month, Monday first, prev/next;
+  click first day then last, either order; one click = that day). Future days, the next month after the current
+  one, and — once one end is set — days beyond the page's `maxRangeMs` are disabled. The window applied is whole
+  IST days (`windowOfDays`); the button reads "1 Oct → 5 Oct". Older links with a timed custom window still work
+  and show the days they touch (`daysOfWindow`).
+- `lib/format`: `toIstInputValue` / `fromIstInputValue` replaced by `toIstDay` / `istDayStart`.
+- Tests: `calendarDays.test.ts`, `RangePicker.test.tsx` (applied days, disabled days, single day, label),
+  `MobileNav.test.tsx` (logo href), `format.test.ts`.
+
+**Open**
+- Visual check in a browser after deploy.
+
+---
+
 ## 2026-12-10 — nexus-portal calls without a verified person: counted, not stored (ADR 0022)
 
 Owner decision ("1a, 2a"): the ~2,200 calls a week of nexus-portal with no verified person (sign-in page, Microsoft
@@ -37,9 +58,13 @@ sign-in, logout, the portal's own calls) must not be counted anywhere — only s
   counted, eventId dedupe, dry run, other apps, failing counter), `UserService.totals`, the People sentence; DB
   tests updated (privileges, schema parity, migration list, totals with hits per app / env / window — not run here).
 
+- **Deployed (d6a09f3)**: migration 0015 applied 2026-12-10 09:12:30 UTC; no anonymous nexus-portal row stored after
+  09:10 UTC while verified rows kept arriving. **Rows moved 09:17 UTC** (owner's request, guarded transaction,
+  cutoff 09:17:03.779Z): 3,681 hits added to `anonymous_hits` (273 hours, prod) and the same 3,681 rows deleted;
+  nexus-portal now holds only verified rows (17,289). Live People (7 days): "23,767 API calls in this range, all by
+  69 verified people. Not counted: 2,246 calls without a signed-in person." — Overview API calls 23,767, the same.
+
 **Open**
-- After the owner commits and pushes (auto-deploy), move the stored rows with the ADR 0022 statement (hourly counts
-  into `anonymous_hits`, then delete) — on the owner's request.
 - `RUN_DB_TESTS=1 npm run test:db` was not run on this machine.
 
 ---
