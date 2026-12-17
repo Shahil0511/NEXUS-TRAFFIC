@@ -61,6 +61,59 @@ export const CLIENT_LANG_PATTERN = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/;
 export const REJECTION_MAX_DISTINCT_PER_BATCH = 20;
 
 /**
+ * Which side of the event-time window an EVENT_TIME_OUT_OF_RANGE event fell on: `future` (more than
+ * maxFutureMs ahead — a sender clock running fast) or `past` (older than maxBackdateMs — a replayed
+ * queue or a clock running slow). Stored as the row's schema_path (EVENT_TIME_SCHEMA_PATHS).
+ */
+export const EVENT_TIME_SIDE_VALUES = ['future', 'past'] as const;
+export type EventTimeSide = (typeof EVENT_TIME_SIDE_VALUES)[number];
+
+/** WHY: "out of range" alone cannot tell a fast clock from an old queue; the side can. */
+export const EVENT_TIME_SCHEMA_PATHS: Readonly<Record<EventTimeSide, string>> = {
+  future: 'occurredAt.future',
+  past: 'occurredAt.past',
+};
+
+/**
+ * What KIND of page origin a browser ORIGIN_NOT_ALLOWED refusal came from, measured against the
+ * collector's PUBLIC_ORIGIN (the origin text itself is NEVER stored):
+ * - null:              `Origin: null` (sandboxed iframe, file://, some privacy modes)
+ * - absent:            no Origin and no usable Referer
+ * - sameOrigin:        exactly PUBLIC_ORIGIN (the app's allowed origins do not list it)
+ * - sameHostHttp:      PUBLIC_ORIGIN's host over plain http
+ * - sameHostOtherPort: PUBLIC_ORIGIN's host on another port (or https where PUBLIC_ORIGIN is http)
+ * - loopback:          localhost, *.localhost, *.local, 127.0.0.0/8, [::1]
+ * - privateIp:         a private / link-local / CGNAT IP literal (10/8, 172.16/12, 192.168/16, …)
+ * - other:             any other origin
+ */
+export const ORIGIN_CLASS_VALUES = [
+  'null',
+  'absent',
+  'sameOrigin',
+  'sameHostHttp',
+  'sameHostOtherPort',
+  'loopback',
+  'privateIp',
+  'other',
+] as const;
+export type OriginClass = (typeof ORIGIN_CLASS_VALUES)[number];
+
+/**
+ * WHY: an ORIGIN_NOT_ALLOWED row's schema_path is its origin class, so "why are beacons refused?"
+ * has an answer without storing a sender-chosen origin. Fits the schema_path CHECK as is.
+ */
+export const ORIGIN_CLASS_SCHEMA_PATHS: Readonly<Record<OriginClass, string>> = {
+  null: 'origin.null',
+  absent: 'origin.absent',
+  sameOrigin: 'origin.sameOrigin',
+  sameHostHttp: 'origin.sameHostHttp',
+  sameHostOtherPort: 'origin.sameHostOtherPort',
+  loopback: 'origin.loopback',
+  privateIp: 'origin.privateIp',
+  other: 'origin.other',
+};
+
+/**
  * Event-time acceptance window, relative to when the collector received the batch.
  * Events outside it are rejected per event with EVENT_TIME_OUT_OF_RANGE — never clamped,
  * because `occurred_at` is part of the idempotency key and must stay identical across retries.

@@ -19,10 +19,11 @@ const CONSTRAINT_NAME = /^[A-Za-z0-9_]+$/;
 
 /**
  * Fixed schema paths of the per-event reject codes that are not zod issues.
- * DB_CONSTRAINT uses the violated constraint's name instead (schemaPathOfConstraint).
+ * DB_CONSTRAINT uses the violated constraint's name instead (schemaPathOfConstraint);
+ * EVENT_TIME_OUT_OF_RANGE uses the side of the window (EVENT_TIME_SCHEMA_PATHS in @nexus/shared);
+ * browser ORIGIN_NOT_ALLOWED the origin class (ORIGIN_CLASS_SCHEMA_PATHS, rejection-recorder).
  */
 export const FIXED_SCHEMA_PATHS: Readonly<Partial<Record<IngestRejectionCode, string>>> = {
-  [ERROR_CODES.EVENT_TIME_OUT_OF_RANGE]: 'occurredAt',
   [ERROR_CODES.PATH_OUTSIDE_APP]: 'path',
 };
 

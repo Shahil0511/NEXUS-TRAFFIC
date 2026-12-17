@@ -84,7 +84,8 @@ const PAN_SOURCE = '(?<![A-Z0-9])[A-Z]{3}[ABCFGHLJPTK][A-Z][0-9]{4}[A-Z](?![A-Z0
  * in a stored path are caught by the SEGMENT rules instead (pass 2, after the ids are hashed).
  * Also used for OPAQUE identifiers (`request_id`, `release`): random hex / UUID tokens often hold a
  * 10-digit run starting 6-9, which the loose TEXT phone rule would flag as a mobile (ADR 0010).
- * Aadhaar matches are post-filtered by Verhoeff, GSTIN by its checksum.
+ * Aadhaar matches are post-filtered by Verhoeff, GSTIN by its checksum, and an Aadhaar match inside
+ * a UUID-shaped token (PII_UUID_TOKEN_SOURCE) is kept as is.
  */
 export const PII_PATH_PATTERN_SOURCES: Readonly<Record<PiiKind, string>> = {
   email: EMAIL_SOURCE,
@@ -93,6 +94,17 @@ export const PII_PATH_PATTERN_SOURCES: Readonly<Record<PiiKind, string>> = {
   aadhaar: '(?<!\\d)[2-9]\\d{3}(?:[\\s-]|%20)\\d{4}(?:[\\s-]|%20)\\d{4}(?!\\d)',
   phone: '(?:\\+|%2B)91(?:[\\s-]|%20)?[6-9]\\d{4}(?:[\\s-]|%20)?\\d{5}(?!\\d)',
 };
+
+/**
+ * WHY: a UUID (8-4-4-4-12 hex, any case) whose middle groups happen to be all digits looks exactly
+ * like a `-`-separated Aadhaar to the STRICT rule above, and about 1 in 10 of those pass Verhoeff —
+ * production counted UUID request ids and path ids as `aadhaar`. A STRICT Aadhaar match that lies
+ * wholly inside a token matching this source is NOT PII (the scrubber checks the match position).
+ * Deliberately NOT a lookaround on the Aadhaar source itself: boundary lookarounds there stopped real
+ * numbers being found after a percent-encoded byte. Compile with the `gi` flags.
+ */
+export const PII_UUID_TOKEN_SOURCE =
+  '(?<![0-9A-F])[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}(?![0-9A-F])';
 
 /**
  * WHY looser: free text (labels, prop values, tool / event names, error codes) has no ids, so a

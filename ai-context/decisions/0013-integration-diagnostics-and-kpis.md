@@ -1,6 +1,8 @@
 # ADR 0013 — Integration diagnostics, coverage KPIs and the integration level
 
 - **Status:** accepted (2026-11-18); implemented 2026-11-19 (Phase A, see [PROGRESS.md](../PROGRESS.md)).
+  **Amended by [ADR 0024](0024-snippet-route-base-and-rejection-classes.md):** `EVENT_TIME_OUT_OF_RANGE` stores
+  `occurredAt.future` / `occurredAt.past` (was `occurredAt`); `ORIGIN_NOT_ALLOWED` stores the origin class (was `''`).
 - **Context:** the Integration page (S5) could say *that* events were rejected or anonymous, not
   *why*: rejection messages are never stored, the SSO cookie outcome was only in memory, and "linked"
   / "identified" were defined differently on different pages. Teams also asked "are we done?", and

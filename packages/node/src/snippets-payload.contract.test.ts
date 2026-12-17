@@ -19,6 +19,7 @@ import { pathToFileURL } from 'node:url';
 import {
   ENVIRONMENT_VALUES,
   ERROR_CODE_PATTERN,
+  HTTP_METHOD_VALUES,
   INGEST_HEADERS,
   INGEST_LIMITS,
   ROUTES,
@@ -295,6 +296,28 @@ describe('Express snippets send batches that validate against the public contrac
       expect(posts, name).toEqual([]);
     }
   });
+
+  it.each(['PROPFIND', 'propfind', 'MKCOL', 'TRACE', 'CONNECT'])(
+    'a method outside the contract (%s) is not sent, and the request still goes on',
+    async (method) => {
+      for (const [name, snippet] of await loadExpressSnippets()) {
+        expect(serverEventSchema.shape.method.safeParse(method).success, method).toBe(false);
+        const { posts, nextCalled } = await runRequest(snippet, fakeRequest({ method }));
+        expect(posts, name).toEqual([]);
+        expect(nextCalled, name).toBe(true);
+      }
+    },
+  );
+
+  it('every contract method is sent (lower case too) and validates', async () => {
+    for (const [name, snippet] of await loadExpressSnippets()) {
+      for (const method of HTTP_METHOD_VALUES.filter((m) => m !== 'OPTIONS')) {
+        const { posts } = await runRequest(snippet, fakeRequest({ method: method.toLowerCase() }));
+        expect(posts, `${name} ${method}`).toHaveLength(1);
+        expect(serverIngestBatchSchema.safeParse(posts[0]!.body).success, `${name} ${method}`).toBe(true);
+      }
+    }
+  });
 });
 
 // ─── Static contract constants of every server snippet ──────────────────────
@@ -350,6 +373,10 @@ describe.each(['express-cjs.js', 'express-esm.ts'])('%s contract constants', (na
     expect(source).toContain('getUser DEFAULTS TO ANONYMOUS');
     expect(source).toContain('NEXUS_ENVIRONMENT');
   });
+
+  it('CONTRACT_METHODS equal HTTP_METHOD_VALUES', () => {
+    expect(source).toContain(`CONTRACT_METHODS = [${HTTP_METHOD_VALUES.map((v) => `'${v}'`).join(', ')}]`);
+  });
 });
 
 describe('fastapi_nexus_asgi.py contract', () => {
@@ -396,6 +423,11 @@ describe('fastapi_nexus_asgi.py contract', () => {
     expect(params).toContain(`sdk_version: str = "${SDK_VERSION}"`);
     expect(source).toContain('os.getenv("NEXUS_ENVIRONMENT")');
     expect(source).toContain(`ENVIRONMENT_VALUES = (${ENVIRONMENT_VALUES.map((v) => `"${v}"`).join(', ')})`);
+  });
+
+  it('CONTRACT_METHODS equal HTTP_METHOD_VALUES and other methods are passed through unrecorded', () => {
+    expect(source).toContain(`CONTRACT_METHODS = (${HTTP_METHOD_VALUES.map((v) => `"${v}"`).join(', ')})`);
+    expect(source).toContain('str(scope.get("method", "")).upper() not in CONTRACT_METHODS');
   });
 
   it('the header docstring says LOUDLY that get_user defaults to anonymous', () => {

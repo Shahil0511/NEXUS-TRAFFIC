@@ -11,6 +11,7 @@ import {
   truncatedString,
 } from './fields';
 import { joinPath, withBasePath } from './path';
+import { matchedBaseUrl, type RouteMatch, type RouteMatchRecorder } from './route-match';
 import { requestPath } from './skip';
 import type { NexusEventKind, NexusRequestLike, NexusResponseLike } from './types';
 
@@ -22,6 +23,8 @@ const MAX_IP_LENGTH = 64;
 export interface RequestStart {
   occurredAt: string;
   hrtime: bigint;
+  /** The `req.route` assignments recorded since the start (undefined when req.route could not be wrapped). */
+  routeMatches?: RouteMatchRecorder | undefined;
 }
 
 /** Resolved middleware settings the builder needs. */
@@ -39,13 +42,20 @@ export interface EventSettings<Req extends NexusRequestLike> {
 const header = (name: string): string => name.toLowerCase();
 
 /**
- * `req.baseUrl` + `req.route.path` gives the matched template through nested routers on Express 4
- * and 5. Undefined when nothing matched or the route is a RegExp → the server normalizes the path.
+ * The router mount + `req.route.path` gives the matched template through nested routers on Express 4
+ * and 5. The mount is the `req.baseUrl` snapshotted when Express matched the route (`match`, see
+ * route-match.ts) — read at finish, `req.baseUrl` is already unwound when an app-level error handler
+ * answered a `next(err)`; without a snapshot it falls back to `req.baseUrl`. Undefined when nothing
+ * matched or the route is a RegExp → the server normalizes the path.
  */
-export function routeTemplateOf(req: NexusRequestLike, basePath: string): string | undefined {
+export function routeTemplateOf(
+  req: NexusRequestLike,
+  basePath: string,
+  match?: RouteMatch | undefined,
+): string | undefined {
   const routePath = (req.route as { path?: unknown } | null | undefined)?.path;
   if (typeof routePath !== 'string') return undefined;
-  const template = withBasePath(basePath, joinPath(req.baseUrl, routePath));
+  const template = withBasePath(basePath, joinPath(matchedBaseUrl(req, match), routePath));
   return template.length <= INGEST_LIMITS.maxRouteTemplateLength ? template : undefined;
 }
 
@@ -99,7 +109,7 @@ export function buildServerEvent<Req extends NexusRequestLike>(
     occurredAt: start.occurredAt,
     method: req.method.toUpperCase(),
     path: withBasePath(settings.basePath, requestPath(req)).slice(0, INGEST_LIMITS.maxWirePathLength),
-    routeTemplate: routeTemplateOf(req, settings.basePath),
+    routeTemplate: routeTemplateOf(req, settings.basePath, start.routeMatches?.current),
     status: statusOf(res, finished),
     durationMs: durationSince(start.hrtime),
     ip: ipOf(req, settings.trustProxyHops),

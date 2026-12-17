@@ -88,7 +88,7 @@ status and integration level, and a one-line summary (the first warning, with **
 | Environments | events per source and environment ({{ENVIRONMENT_VALUES}}) — is staging tagged as staging? |
 | Releases | per source: share of events carrying `release`, and the newest release seen |
 | Personal data | what the PII detector redacted: source, field, kind and count — never the value ([chapter 5](05-pii.md)) |
-| Rejection reasons | why events were refused: code, SDK and the field that failed (e.g. `occurredAt`, `props.*` — never the value or a message) |
+| Rejection reasons | why events were refused: code, SDK and the field that failed (e.g. `status`, `props.*` — never the value or a message). `EVENT_TIME_OUT_OF_RANGE` says `occurredAt.future` (your clock runs fast) or `occurredAt.past` (an old queue, or a slow clock); `ORIGIN_NOT_ALLOWED` says what kind of page origin was refused — `origin.null`, `origin.absent`, `origin.sameOrigin`, `origin.sameHostHttp`, `origin.sameHostOtherPort`, `origin.loopback`, `origin.privateIp` or `origin.other` (never the origin itself) |
 | SSO cookie (browser identity) | per browser beacon: what happened to the SSO cookie (`ok`, `no-cookie`, `expired`, …) and whether the beacon came from the collector's own origin |
 | Warnings | the problems below — each one links to the chapter that fixes it |
 

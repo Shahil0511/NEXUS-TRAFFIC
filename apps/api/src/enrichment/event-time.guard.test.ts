@@ -24,6 +24,25 @@ describe('EventTimeGuard.isAcceptable', () => {
   });
 });
 
+describe('EventTimeGuard.outOfRangeSide', () => {
+  const guard = new EventTimeGuard();
+
+  it.each([
+    ['now', 0, null],
+    ['exactly 7 days old', -EVENT_CLOCK_POLICY.maxBackdateMs, null],
+    ['7 days + 1 ms old', -EVENT_CLOCK_POLICY.maxBackdateMs - 1, 'past'],
+    ['exactly 5 min ahead', EVENT_CLOCK_POLICY.maxFutureMs, null],
+    ['5 min + 1 ms ahead', EVENT_CLOCK_POLICY.maxFutureMs + 1, 'future'],
+    ['a year ahead', 365 * 86_400_000, 'future'],
+  ])('%s → %s', (_label, offset, expected) => {
+    expect(guard.outOfRangeSide(at(offset), RECEIVED)).toBe(expected);
+  });
+
+  it('an invalid date is past', () => {
+    expect(guard.outOfRangeSide(new Date('nope'), RECEIVED)).toBe('past');
+  });
+});
+
 describe('EventTimeGuard.skewMs', () => {
   const guard = new EventTimeGuard();
 

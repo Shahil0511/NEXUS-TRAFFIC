@@ -8,10 +8,17 @@
 import {
   CLOCK_SKEW_WARN_MS,
   COVERAGE_TARGET_RATIO,
+  EVENT_CLOCK_POLICY,
+  EVENT_TIME_SCHEMA_PATHS,
+  EVENT_TIME_SIDE_VALUES,
   INTEGRATION_STALE_AFTER_MS,
+  ORIGIN_CLASS_SCHEMA_PATHS,
+  ORIGIN_CLASS_VALUES,
   PRIVATE_IP_RATIO_THRESHOLD,
   RELEASE_COVERAGE_TARGET,
   type BeaconOrigin,
+  type EventTimeSide,
+  type OriginClass,
   type IngestSource,
   type IngestRejectionCode,
   type IntegrationLevel,
@@ -220,8 +227,37 @@ export const REJECTION_CODE_COPY: Record<IngestRejectionCode, string> = {
   PATH_OUTSIDE_APP: `The page path is outside the app’s base path: check basePath on the ${navLabel('apps')} page.`,
   DB_CONSTRAINT: 'A value broke a database limit: the field names the constraint.',
   INVALID_ENVELOPE: 'The whole batch was malformed (server SDK): check the SDK version.',
-  ORIGIN_NOT_ALLOWED: `A browser beacon came from an origin not in the app’s allowed origins (${navLabel('apps')} page).`,
+  ORIGIN_NOT_ALLOWED: `A browser beacon came from an origin not in the app’s allowed origins (${navLabel('apps')} page). The field says what kind of origin it was.`,
 };
+
+/** What the field of a time-window refusal means (the side of the window, EVENT_TIME_SCHEMA_PATHS). */
+export const EVENT_TIME_SIDE_LABELS: Record<EventTimeSide, string> = {
+  future: `more than ${EVENT_CLOCK_POLICY.maxFutureMs / 60_000} minutes ahead: the sender’s clock runs fast`,
+  past: `older than ${EVENT_CLOCK_POLICY.maxBackdateMs / 86_400_000} days: an old queue was replayed or the clock runs slow`,
+};
+
+/** What kind of page origin was refused (ORIGIN_CLASS_SCHEMA_PATHS); the origin itself is never stored. */
+export const ORIGIN_CLASS_LABELS: Record<OriginClass, string> = {
+  null: 'Origin “null”: a sandboxed iframe or a file:// page',
+  absent: 'no Origin or Referer header',
+  sameOrigin: 'the Nexus portal’s own origin, missing from the allowed origins',
+  sameHostHttp: 'the portal host over plain http://',
+  sameHostOtherPort: 'the portal host on another port',
+  loopback: 'a localhost page (local development)',
+  privateIp: 'a page opened by a private IP address',
+  other: 'another site',
+};
+
+/** A plain-English hint for a fixed rejection field, or null for a schema path / constraint name. */
+export function rejectionFieldHint(schemaPath: string | null): string | null {
+  for (const side of EVENT_TIME_SIDE_VALUES) {
+    if (EVENT_TIME_SCHEMA_PATHS[side] === schemaPath) return EVENT_TIME_SIDE_LABELS[side];
+  }
+  for (const origin of ORIGIN_CLASS_VALUES) {
+    if (ORIGIN_CLASS_SCHEMA_PATHS[origin] === schemaPath) return ORIGIN_CLASS_LABELS[origin];
+  }
+  return null;
+}
 
 export const PII_KIND_LABELS: Record<PiiKind, string> = {
   email: 'Email',

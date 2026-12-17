@@ -43,9 +43,11 @@
 import {
   browserEventSchema,
   ERROR_CODES,
+  EVENT_TIME_SCHEMA_PATHS,
   INGEST_CONTRACT_VERSION,
   serverEventSchema,
   type BrowserIngestEnvelope,
+  type EventTimeSide,
   type IngestEventRejectCode,
   type IngestRejection,
   type IngestResultDto,
@@ -162,6 +164,11 @@ function rejectFixed(index: number, code: IngestEventRejectCode, message: string
   return reject(index, code, message, FIXED_SCHEMA_PATHS[code] ?? NO_SCHEMA_PATH);
 }
 
+/** WHY the side as schema path: a fast sender clock (`future`) and a replayed old queue (`past`) need different fixes. */
+function rejectOutOfRange(index: number, side: EventTimeSide): RejectedEvent {
+  return reject(index, ERROR_CODES.EVENT_TIME_OUT_OF_RANGE, MESSAGES.outOfWindow, EVENT_TIME_SCHEMA_PATHS[side]);
+}
+
 /** node-postgres DatabaseError exposes the violated constraint as `constraint`. */
 function constraintOf(err: unknown): string | undefined {
   if (err === null || typeof err !== 'object') return undefined;
@@ -267,8 +274,9 @@ export class IngestService {
         );
         return;
       }
-      if (!this.timeGuard.isAcceptable(new Date(parsed.data.occurredAt), ctx.receivedAt)) {
-        batch.rejected.push(rejectFixed(index, ERROR_CODES.EVENT_TIME_OUT_OF_RANGE, MESSAGES.outOfWindow));
+      const side = this.timeGuard.outOfRangeSide(new Date(parsed.data.occurredAt), ctx.receivedAt);
+      if (side !== null) {
+        batch.rejected.push(rejectOutOfRange(index, side));
         return;
       }
       const enriched = this.serverEnricher.enrich(parsed.data, ctx, skew, envelopeInfo.environment);
@@ -303,8 +311,9 @@ export class IngestService {
         );
         return;
       }
-      if (!this.timeGuard.isAcceptable(new Date(parsed.data.occurredAt), ctx.receivedAt)) {
-        batch.rejected.push(rejectFixed(index, ERROR_CODES.EVENT_TIME_OUT_OF_RANGE, MESSAGES.outOfWindow));
+      const side = this.timeGuard.outOfRangeSide(new Date(parsed.data.occurredAt), ctx.receivedAt);
+      if (side !== null) {
+        batch.rejected.push(rejectOutOfRange(index, side));
         return;
       }
       if (!isWithinBasePath(parsed.data.path, ctx.app.base_path)) {

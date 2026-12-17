@@ -80,12 +80,15 @@ warning). Set `NEXUS_ENVIRONMENT=staging` on staging so its traffic stays off th
 ## What is recorded
 
 `eventId`, `occurredAt` (request start), `method`, `path` (base path included, **no query string**),
-`routeTemplate` (e.g. `/my-app/api/agreements/:id`, nested routers included), `status` (`499` if the
+`routeTemplate` (e.g. `/my-app/api/agreements/:id`, nested routers included — also when an app-level
+error handler answers a `next(err)` from a nested router: the router mount is remembered when the
+route matches, through a transparent accessor on `req.route`), `status` (`499` if the
 client hung up), `durationMs`, `ip`, `userEmail`, `requestId` (`X-Request-ID`), `userAgent`,
 request/response bytes (`Content-Length`), `kind`, `errorCode`, and `sessionId` / `pageViewId` when
 the frontend tracker sends `X-Nexus-Session` / `X-Nexus-Page-View`.
 
-Never recorded: bodies, cookies, tokens, query strings, error messages.
+Never recorded: bodies, cookies, tokens, query strings, error messages. Requests whose method is
+outside the contract (`PROPFIND`, `TRACE`, …) are not recorded.
 
 ## Health and debugging
 

@@ -71,6 +71,8 @@ UUID_PATTERN = re.compile(
 )
 ERROR_CODE_PATTERN = re.compile(r"^[A-Z0-9_]{1,64}$")
 ENVIRONMENT_VALUES = ("prod", "staging", "dev")
+# The only methods the contract accepts; anything else (PROPFIND, scanners' verbs) is not sent.
+CONTRACT_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
 ROUTE_PARAM = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::[^}]*)?\}")
 
 # --- Batching / retry defaults -----------------------------------------------
@@ -353,7 +355,11 @@ class NexusASGIMiddleware:
         self.release = release
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope.get("type") != "http" or self._safe(lambda: self.skip(scope), True):
+        if (
+            scope.get("type") != "http"
+            or str(scope.get("method", "")).upper() not in CONTRACT_METHODS  # the server would reject it
+            or self._safe(lambda: self.skip(scope), True)
+        ):
             await self.app(scope, receive, send)
             return
 

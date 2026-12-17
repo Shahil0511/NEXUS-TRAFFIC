@@ -13,6 +13,7 @@ import {
   PII_REDACTION_TOKENS,
   PII_SEGMENT_PATTERN_SOURCES,
   PII_TEXT_PATTERN_SOURCES,
+  PII_UUID_TOKEN_SOURCE,
   type PiiKind,
 } from './pii';
 
@@ -128,6 +129,24 @@ describe('PATH patterns (pass 1, strict)', () => {
   it('leaves numeric ids, uuids and tool-like names alone', () => {
     const path = '/app/orders/9876543210/items/0b8f6c1e-5a2d-4c4f-9a51-2f0f3d7f6a11/audits.export-csv';
     for (const kind of PII_KIND_VALUES) expect(detect(P, kind, path), kind).toEqual([]);
+  });
+});
+
+describe('UUID token (the strict Aadhaar exemption)', () => {
+  // Middle groups all digits; 2345-4002-8000 passes Verhoeff, so the strict rule alone flags it.
+  const DIGIT_UUID = '3f9c2b1e-2345-4002-8000-a1b2c3d4e5f6';
+
+  it('the strict Aadhaar source alone matches inside such a uuid (why the exemption exists)', () => {
+    expect(detect(PII_PATH_PATTERN_SOURCES, 'aadhaar', `/orders/${DIGIT_UUID}`)).toEqual(['2345-4002-8000']);
+  });
+
+  it('matches whole 8-4-4-4-12 hex tokens in any case, never part of a longer hex run', () => {
+    expect(matchesOf(PII_UUID_TOKEN_SOURCE, `/o/${DIGIT_UUID}/x`)).toEqual([DIGIT_UUID]);
+    expect(matchesOf(PII_UUID_TOKEN_SOURCE, DIGIT_UUID.toUpperCase())).toEqual([DIGIT_UUID.toUpperCase()]);
+    expect(matchesOf(PII_UUID_TOKEN_SOURCE, `a${DIGIT_UUID}`)).toEqual([]);
+    expect(matchesOf(PII_UUID_TOKEN_SOURCE, `${DIGIT_UUID}0`)).toEqual([]);
+    const spaced = `${AADHAAR.slice(0, 4)}-${AADHAAR.slice(4, 8)}-${AADHAAR.slice(8)}`;
+    expect(matchesOf(PII_UUID_TOKEN_SOURCE, `/kyc/${spaced}`)).toEqual([]);
   });
 });
 

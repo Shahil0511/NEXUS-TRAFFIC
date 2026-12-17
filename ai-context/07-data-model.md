@@ -203,8 +203,15 @@ One row per app, source, `sdk`, `code`, `schema_path` and hour; `rejected` is ad
 `code` ∈ `INGEST_REJECTION_CODE_VALUES`: the per-event codes plus server `INVALID_ENVELOPE` and
 browser `ORIGIN_NOT_ALLOWED` (envelope-level, recorded only once the app is known). `sdk` is the
 strictly normalised `name@version` or `''` (always `''` for `ORIGIN_NOT_ALLOWED`); `schema_path` is
-the normalised zod path (`props.*`, `occurredAt`; ≤ 128, `^[A-Za-z0-9_.*]*$`) or `''`. **Never** a
-message or a value. ≤ 20 distinct keys per batch.
+the normalised zod path (`props.*`, `status`; ≤ 128, `^[A-Za-z0-9_.*]*$`), a fixed value, or `''`.
+Fixed values (one source: `packages/shared` constants/ingest.ts): `EVENT_TIME_OUT_OF_RANGE` →
+`occurredAt.future` / `occurredAt.past` (`EVENT_TIME_SCHEMA_PATHS`; rows before 2026-12-17 say
+`occurredAt`); `PATH_OUTSIDE_APP` → `path`; `DB_CONSTRAINT` → the constraint name; browser
+`ORIGIN_NOT_ALLOWED` → the origin class against `PUBLIC_ORIGIN` (`ORIGIN_CLASS_SCHEMA_PATHS`:
+`origin.null`, `origin.absent`, `origin.sameOrigin`, `origin.sameHostHttp`, `origin.sameHostOtherPort`,
+`origin.loopback`, `origin.privateIp`, `origin.other`; rows before 2026-12-17 say `''`);
+`INVALID_ENVELOPE` → `''`. **Never** a message, a value or an origin. ≤ 20 distinct keys per batch.
+No migration: every fixed value fits the existing CHECK ([ADR 0024](decisions/0024-snippet-route-base-and-rejection-classes.md)).
 
 ## `pii_detections` — what the PII scrubber redacted (0011)
 

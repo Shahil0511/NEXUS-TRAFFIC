@@ -12,6 +12,7 @@ import { errorHandlerMiddleware } from './error-handler.middleware';
 import { rejectionRecorderMiddleware } from './rejection-recorder.middleware';
 
 const APP = appRow();
+const PUBLIC_ORIGIN = 'https://nexus.libas.in';
 const authenticated: RequestHandler = (_req, res, next) => {
   res.locals.ingest = { app: APP, key: apiKeyRow() };
   next();
@@ -24,6 +25,7 @@ function setup(source: 'server' | 'browser', fail: () => never, authenticate = t
     source,
     new FixedClock(FIXED_NOW),
     silentLogger(),
+    PUBLIC_ORIGIN,
   );
   const app = express();
   const auth: RequestHandler = authenticate ? authenticated : (_req, _res, next) => next();
@@ -80,9 +82,31 @@ describe('rejectionRecorderMiddleware', () => {
       .send({ client: { sdk: '@nexus/react', version: '1.1.0' } });
     await settle();
     expect(increment.mock.calls[0]![1]).toEqual([
-      { source: 'browser', sdk: '', code: 'ORIGIN_NOT_ALLOWED', schemaPath: '', rejected: 1 },
+      { source: 'browser', sdk: '', code: 'ORIGIN_NOT_ALLOWED', schemaPath: 'origin.absent', rejected: 1 },
     ]);
   });
+
+  it.each([
+    [{ Origin: 'null' }, 'origin.null'],
+    [{ Origin: 'http://nexus.libas.in' }, 'origin.sameHostHttp'],
+    [{ Origin: 'https://nexus.libas.in:8443' }, 'origin.sameHostOtherPort'],
+    [{ Origin: 'https://nexus.libas.in' }, 'origin.sameOrigin'],
+    [{ Origin: 'http://localhost:3000' }, 'origin.loopback'],
+    [{ Referer: 'http://10.150.0.5:3001/page?id=9' }, 'origin.privateIp'],
+    [{ Origin: 'https://someone-secret.example' }, 'origin.other'],
+  ] as [Record<string, string>, string][])(
+    'browser ORIGIN_NOT_ALLOWED stores the origin CLASS, never the origin: %j → %s',
+    async (headers, schemaPath) => {
+      const { app, increment } = setup('browser', () => {
+        throw new ForbiddenError('origin', ERROR_CODES.ORIGIN_NOT_ALLOWED);
+      });
+      await request(app).post('/ingest').set(headers).send({});
+      await settle();
+      const rows = increment.mock.calls[0]![1];
+      expect(rows).toEqual([{ source: 'browser', sdk: '', code: 'ORIGIN_NOT_ALLOWED', schemaPath, rejected: 1 }]);
+      expect(JSON.stringify(rows)).not.toMatch(/secret|10\.150|localhost|libas/);
+    },
+  );
 
   it('records nothing for other codes, successes, or when the app is unknown', async () => {
     const auth = setup('server', () => {

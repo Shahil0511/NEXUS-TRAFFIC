@@ -65,9 +65,13 @@ app.use(nexusMiddleware({
 ```
 
 Express fills `req.route` once a route matches, so `routeTemplate` comes out as
-`/my-app/api/stores/:id` automatically, nested routers included (`req.baseUrl + req.route.path`).
-Requests that match no route are still recorded (without a template). To report your app's error
-code, set `res.locals.errorCode = 'VALIDATION_ERROR'` in your error handler (or pass `getErrorCode`).
+`/my-app/api/stores/:id` automatically, nested routers included (router mount + `req.route.path`).
+The router mount is remembered at the moment the route matches, because Express resets
+`req.baseUrl` before an app-level error handler runs: errors passed with `next(err)` from a nested
+router keep their full template too (snippets of 2026-12-17 and later — older copies filed them under
+the mount, e.g. `GET /:id`). Requests that match no route are still recorded (without a template).
+Methods outside the contract (`PROPFIND`, `TRACE`, …) are not sent. To report your app's error code,
+set `res.locals.errorCode = 'VALIDATION_ERROR'` in your error handler (or pass `getErrorCode`).
 
 {{snippet:express-cjs.js}}
 

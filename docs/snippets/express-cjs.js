@@ -44,6 +44,8 @@ const MAX_DURATION_MS = 3600000;
 const ERROR_CODE_PATTERN = /^[A-Z0-9_]{1,64}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ENVIRONMENT_VALUES = ['prod', 'staging', 'dev'];
+/** The only methods the contract accepts; anything else (PROPFIND, scanners' verbs) is not sent. */
+const CONTRACT_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
 // ─── Batching / retry defaults ──────────────────────────────────────────────
 const FLUSH_EVERY_EVENTS = 100;
@@ -91,11 +93,42 @@ function withBasePath(basePath, p) {
   return `${basePath}${p === '/' ? '' : p}` || '/';
 }
 
-/** `/api` + `/stores/:id` → `/api/stores/:id` (Express 4 and 5, nested routers included). */
-function routeTemplateOf(req, basePath) {
-  const routePath = req.route && req.route.path;
+/**
+ * WHY: Express RESTORES `req.baseUrl` while it unwinds nested routers, so when a handler calls
+ * next(err) and an app-level error handler answers, `req.baseUrl` is '' at finish while `req.route`
+ * is still the matched route — the error would be filed under `/:id`. Express ASSIGNS `req.route`
+ * while baseUrl is still the router's mount: this accessor remembers it then ({ route, baseUrl }).
+ * Reading and writing `req.route` behave as before. Returns undefined (→ today's reading) if
+ * `req.route` can't be wrapped.
+ */
+function recordRouteMatches(req) {
+  try {
+    const existing = Object.getOwnPropertyDescriptor(req, 'route');
+    if (existing && (!existing.configurable || existing.get || existing.set)) return undefined;
+    const recorder = { current: undefined };
+    let route = req.route;
+    Object.defineProperty(req, 'route', {
+      configurable: true,
+      enumerable: true,
+      get: () => route,
+      set: (value) => {
+        route = value;
+        recorder.current = { route: value, baseUrl: req.baseUrl };
+      },
+    });
+    return recorder;
+  } catch {
+    return undefined;
+  }
+}
+
+/** `/api` + `/stores/:id` → `/api/stores/:id` (Express 4 and 5, nested routers and errors included). */
+function routeTemplateOf(req, basePath, match) {
+  const route = req.route;
+  const routePath = route && route.path;
   if (typeof routePath !== 'string') return undefined; // unmatched route / regex: server guesses
-  const joined = `${req.baseUrl || ''}${routePath === '/' ? '' : routePath}` || '/';
+  const baseUrl = match && match.route === route ? match.baseUrl : req.baseUrl;
+  const joined = `${baseUrl || ''}${routePath === '/' ? '' : routePath}` || '/';
   return withBasePath(basePath, joined).slice(0, LIMITS.routeTemplate);
 }
 
@@ -317,9 +350,10 @@ function nexusMiddleware(options) {
     throw new Error('nexusMiddleware: set trustProxyHops explicitly');
 
   return function nexusTraffic(req, res, next) {
-    let skipThis = false;
+    // Methods outside the contract (PROPFIND, …) would only be rejected by the server.
+    let skipThis = !CONTRACT_METHODS.includes(String(req.method).toUpperCase());
     try {
-      skipThis = skip(req);
+      skipThis = skipThis || skip(req);
     } catch {
       skipThis = true;
     }
@@ -327,6 +361,7 @@ function nexusMiddleware(options) {
 
     const occurredAt = new Date().toISOString(); // request START
     const startedAt = process.hrtime.bigint();
+    const matches = recordRouteMatches(req);
     let recorded = false;
 
     const record = () => {
@@ -346,7 +381,7 @@ function nexusMiddleware(options) {
           occurredAt,
           method: req.method,
           path: withBasePath(basePath, req.originalUrl.split('?')[0]).slice(0, LIMITS.path),
-          routeTemplate: routeTemplateOf(req, basePath),
+          routeTemplate: routeTemplateOf(req, basePath, matches && matches.current),
           status: res.writableFinished ? res.statusCode : 499, // 499 = client closed early
           durationMs: Math.min(Math.round(durationMs * 10) / 10, MAX_DURATION_MS),
           ip: resolveClientIp(

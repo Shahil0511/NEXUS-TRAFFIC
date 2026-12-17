@@ -11,7 +11,8 @@
  * - pass 2, AFTER the ids: scrubStoredPathSegments on the STORED path / referrer_path only — a whole
  *   segment that is a bare mobile or a Verhoeff-valid 12-digit number. Ids never split.
  * Patterns come from @nexus/shared constants/pii.ts, compiled ONCE here (flags `gi`), and run in
- * PII_DETECTION_ORDER; GSTIN and Aadhaar matches are post-filtered by their checksums.
+ * PII_DETECTION_ORDER; GSTIN and Aadhaar matches are post-filtered by their checksums, and in the
+ * STRICT passes an Aadhaar match inside a UUID-shaped token (PII_UUID_TOKEN_SOURCE) is kept as is.
  */
 import {
   isGstinChecksumValid,
@@ -22,6 +23,7 @@ import {
   PII_REDACTION_TOKENS,
   PII_SEGMENT_PATTERN_SOURCES,
   PII_TEXT_PATTERN_SOURCES,
+  PII_UUID_TOKEN_SOURCE,
   type PiiKind,
 } from '@nexus/shared';
 
@@ -43,11 +45,23 @@ const POST_FILTERS: Readonly<Partial<Record<PiiKind, (match: string) => boolean>
   aadhaar: isVerhoeffValid,
 };
 
+/** Where a match sits: true → it is NOT PII (left as is), whatever its checksum says. */
+type MatchExemption = (kind: PiiKind, input: string, start: number, end: number) => boolean;
+
 const PATH_SEPARATOR = '/';
+const UUID_TOKEN = new RegExp(PII_UUID_TOKEN_SOURCE, 'gi');
 
 function compile(sources: Readonly<Record<PiiKind, string>>): readonly CompiledPattern[] {
   return PII_DETECTION_ORDER.map((kind) => ({ kind, regex: new RegExp(sources[kind], 'gi') }));
 }
+
+/**
+ * WHY: the STRICT Aadhaar rule (`dddd-dddd-dddd`) also fits the digit groups of a UUID; such a match
+ * lying wholly inside a UUID-shaped token is an id, not an Aadhaar number (ADR 0010, 2026-12-17).
+ */
+const insideUuidToken: MatchExemption = (kind, input, start, end) =>
+  kind === 'aadhaar' &&
+  [...input.matchAll(UUID_TOKEN)].some((uuid) => uuid.index <= start && end <= uuid.index + uuid[0].length);
 
 /** WHY: one compiled pattern set + one replacement policy per field family (ADR 0010). */
 export class PiiScrubber {
@@ -58,15 +72,16 @@ export class PiiScrubber {
 
   /** path / route_template / referrer_path: strict patterns, match → `:kind` token. */
   scrubPathLike(value: string): ScrubResult {
-    return this.replaceAll(value, this.pathPatterns, (kind) => PII_REDACTION_TOKENS[kind]);
+    return this.replaceAll(value, this.pathPatterns, (kind) => PII_REDACTION_TOKENS[kind], insideUuidToken);
   }
 
   /**
    * request_id / release (the caller drops the field on a match): STRICT patterns, because a random
-   * hex or UUID id often contains a 10-digit run starting 6-9 that is not a mobile number.
+   * hex or UUID id often contains a 10-digit run starting 6-9 that is not a mobile number; an
+   * Aadhaar-shaped digit run inside a UUID is not an Aadhaar either.
    */
   scrubOpaqueId(value: string): ScrubResult {
-    return this.replaceAll(value, this.pathPatterns, (kind) => PII_REDACTION_TOKENS[kind]);
+    return this.replaceAll(value, this.pathPatterns, (kind) => PII_REDACTION_TOKENS[kind], insideUuidToken);
   }
 
   /** label / prop_value (replace) and prop_key / error_code (caller drops). */
@@ -101,14 +116,19 @@ export class PiiScrubber {
     value: string,
     patterns: readonly CompiledPattern[],
     replacement: (kind: PiiKind) => string,
+    exempt?: MatchExemption,
   ): ScrubResult {
     const kinds: PiiKind[] = [];
     let current = value;
     for (const { kind, regex } of patterns) {
       const accept = POST_FILTERS[kind];
       let found = false;
-      current = current.replace(regex, (match) => {
+      current = current.replace(regex, (match: string, ...rest: unknown[]) => {
+        // String.replace passes (match, ...groups, offset, input[, namedGroups]); groups are never numbers.
+        const at = rest.findIndex((arg) => typeof arg === 'number');
+        const [offset, input] = [rest[at] as number, rest[at + 1] as string];
         if (accept && !accept(match)) return match;
+        if (exempt?.(kind, input, offset, offset + match.length)) return match;
         found = true;
         return replacement(kind);
       });

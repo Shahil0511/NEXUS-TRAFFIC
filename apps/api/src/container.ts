@@ -354,6 +354,7 @@ export function createContainer(config: AppConfig, overrides: ContainerOverrides
       'server',
       clock,
       logger,
+      new URL(env.PUBLIC_ORIGIN).origin,
     ),
     // ─── Browser ingest (POST ROUTES.ingest.browser) + SDK config (POST ROUTES.ingest.config) ───
     browserIngestPreflight: browserIngestPreflightMiddleware(allowedOrigins),
@@ -364,6 +365,7 @@ export function createContainer(config: AppConfig, overrides: ContainerOverrides
       'browser',
       clock,
       logger,
+      new URL(env.PUBLIC_ORIGIN).origin,
     ),
     // Own instance: rejected beacons from a shared office IP never throttle server ingest.
     browserIpFailureLimit: ipFailureLimitMiddleware(env.INGEST_IP_FAILURE_PER_MIN),

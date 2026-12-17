@@ -4,8 +4,13 @@ import {
   ENVIRONMENT_FILTER_VALUES,
   ENVIRONMENT_VALUES,
   EVENT_CLOCK_POLICY,
+  EVENT_TIME_SCHEMA_PATHS,
+  EVENT_TIME_SIDE_VALUES,
   BREAKDOWN_DIMENSION_VALUES,
+  INGEST_LIMITS,
   MAX_COUNT_RANGE_MS,
+  ORIGIN_CLASS_SCHEMA_PATHS,
+  ORIGIN_CLASS_VALUES,
   PERSON_ACCESS_COALESCE_MS,
   PERSON_ACCESS_SURFACE_VALUES,
   type PersonAccessSurface,
@@ -363,6 +368,18 @@ describe('Phase A contract invariants', () => {
       ERROR_CODES.SECRET_KEY_EXPOSED,
     ]) {
       expect((IP_FAILURE_ERROR_CODES as readonly string[]).includes(c), c).toBe(false);
+    }
+  });
+
+  it('fixed rejection schema paths cover every value and fit the ingest_rejections CHECK', () => {
+    const storedShape = /^[A-Za-z0-9_.*]*$/;
+    expect(Object.keys(EVENT_TIME_SCHEMA_PATHS).sort()).toEqual([...EVENT_TIME_SIDE_VALUES].sort());
+    expect(Object.keys(ORIGIN_CLASS_SCHEMA_PATHS).sort()).toEqual([...ORIGIN_CLASS_VALUES].sort());
+    const paths = [...Object.values(EVENT_TIME_SCHEMA_PATHS), ...Object.values(ORIGIN_CLASS_SCHEMA_PATHS)];
+    expect(new Set(paths).size).toBe(paths.length);
+    for (const path of paths) {
+      expect(path, path).toMatch(storedShape);
+      expect(path.length, path).toBeLessThanOrEqual(INGEST_LIMITS.maxSchemaPathLength);
     }
   });
 

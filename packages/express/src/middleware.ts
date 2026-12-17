@@ -3,6 +3,7 @@ import { INGEST_LIMITS } from '@nexus/shared/constants';
 import { buildServerEvent, defaultClassify, type EventSettings, type RequestStart } from './build-event';
 import { boundedString, safely } from './fields';
 import { normalizeBasePath } from './path';
+import { recordRouteMatches } from './route-match';
 import { defaultSkip, isContractMethod } from './skip';
 import type { NexusMiddleware, NexusMiddlewareOptions, NexusRequestLike, NexusResponseLike } from './types';
 
@@ -56,7 +57,9 @@ function settingsOf<Req extends NexusRequestLike>(options: NexusMiddlewareOption
  *
  * WHY at the end: status, route template and the signed-in user are only known then. Mount it
  * EARLY (before routers) so the duration covers the whole request. It NEVER throws, NEVER blocks
- * the response and NEVER mutates the request (Express 5's read-only req.query included).
+ * the response and NEVER changes request data (Express 5's read-only req.query included); its only
+ * touch is a transparent accessor on `req.route` that remembers the router mount the route matched
+ * under, so errors answered by an app-level error handler keep their real template (route-match.ts).
  *
  *   app.use(nexusMiddleware({ client: nexus, basePath: '/my-app', getUser: (req) => req.user?.email }));
  */
@@ -77,7 +80,11 @@ export function nexusMiddleware<Req extends NexusRequestLike = NexusRequestLike>
 
   /** Attach the once-only recorder to the response's end events. */
   function watch(req: Req, res: NexusResponseLike): void {
-    const start: RequestStart = { occurredAt: new Date().toISOString(), hrtime: process.hrtime.bigint() };
+    const start: RequestStart = {
+      occurredAt: new Date().toISOString(),
+      hrtime: process.hrtime.bigint(),
+      routeMatches: recordRouteMatches(req),
+    };
     let recorded = false;
     const record = (finished: boolean): void => {
       if (recorded) return;

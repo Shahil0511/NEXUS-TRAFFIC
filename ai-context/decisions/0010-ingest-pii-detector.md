@@ -1,6 +1,8 @@
 # ADR 0010 — Ingest-time PII detector (scrub, never reject; two passes)
 
 - **Status:** accepted (2026-11-18); implemented 2026-11-19 (Phase A, see [PROGRESS.md](../PROGRESS.md)).
+  **Amended by [ADR 0024](0024-snippet-route-base-and-rejection-classes.md):** in the STRICT passes an Aadhaar
+  match inside a UUID-shaped token is not PII.
 - **Context:** the contract has free-text fields (path, labels, props, tool names, error codes,
   request ids, release). The guide asks teams to keep personal data out of them, but Indian retail
   URLs routinely carry mobile numbers, and labels or props can carry PAN, GSTIN or Aadhaar numbers.

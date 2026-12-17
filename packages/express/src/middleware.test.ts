@@ -322,6 +322,78 @@ describe.each(FLAVOURS)('nexusMiddleware on %s', (_name, express) => {
     }
   });
 
+  describe('route template when an app-level error handler answers next(err) from nested routers', () => {
+    type Next = (err?: unknown) => void;
+    type Res = { locals: Record<string, unknown>; status: (n: number) => { json: (b: unknown) => void } };
+    const fail = (status: number, code: string) => Object.assign(new Error('x'), { status, code });
+
+    /** /logistic-ops (level 1) → /shipments (level 2) → routes that fail in different ways. */
+    function nestedApp(options: Partial<NexusMiddlewareOptions> = {}) {
+      const client = fakeClient();
+      const app = express();
+      app.use(nexusMiddleware({ client, ...options } as NexusMiddlewareOptions));
+      const shipments = express.Router();
+      const validate = (_req: unknown, _res: unknown, next: Next) => next(fail(422, 'VALIDATION_ERROR'));
+      shipments.get('/:shipmentId', (_req: unknown, _res: unknown, next: Next) => next(fail(500, 'DB_ERROR')));
+      shipments.post('/:shipmentId/compare', validate, (_req: unknown, res: Res) => res.status(200).json({}));
+      shipments.get('/:shipmentId/throws', () => {
+        throw fail(503, 'DB_BUSY');
+      });
+      shipments.get('/:shipmentId/ok', (_req: unknown, res: Res) => res.status(200).json({}));
+      const ops = express.Router();
+      ops.use((req: { headers: Record<string, string> }, _res: unknown, next: Next) =>
+        req.headers['x-deny'] ? next(fail(403, 'FORBIDDEN')) : next(),
+      );
+      ops.use('/shipments', shipments);
+      app.use('/logistic-ops', ops);
+      app.use((err: { status: number; code: string }, _req: unknown, res: Res, _next: Next) => {
+        res.locals['errorCode'] = err.code;
+        res.status(err.status).json({ error: err.code });
+      });
+      return { app, client };
+    }
+
+    it.each([
+      ['a handler next(err)', 'get', '/logistic-ops/shipments/SH-98765', 500, '/logistic-ops/shipments/:shipmentId'],
+      ['a validator next(err)', 'post', '/logistic-ops/shipments/SH-1/compare', 422, '/logistic-ops/shipments/:shipmentId/compare'],
+      ['a thrown error', 'get', '/logistic-ops/shipments/SH-1/throws', 503, '/logistic-ops/shipments/:shipmentId/throws'],
+      ['success (unchanged)', 'get', '/logistic-ops/shipments/SH-1/ok', 200, '/logistic-ops/shipments/:shipmentId/ok'],
+    ])('%s keeps the full template, params not values', async (_label, method, path, status, template) => {
+      const { app, client } = nestedApp();
+      await (request(app) as unknown as Record<string, (p: string) => request.Test>)[method]!(path).expect(status);
+      const event = await oneEvent(client);
+      expect(event).toMatchObject({ path, status, routeTemplate: template });
+      expect(event.routeTemplate).not.toMatch(/SH-/);
+    });
+
+    it('with basePath, the template is still the public one', async () => {
+      const { app, client } = nestedApp({ basePath: '/clickpost' });
+      await request(app).get('/logistic-ops/shipments/SH-2').expect(500);
+      expect((await oneEvent(client)).routeTemplate).toBe('/clickpost/logistic-ops/shipments/:shipmentId');
+    });
+
+    it('an error before any route matched has no template (no stale one)', async () => {
+      const { app, client } = nestedApp();
+      await request(app).get('/logistic-ops/shipments/SH-3').set('X-Deny', '1').expect(403);
+      const event = await oneEvent(client);
+      expect(event).toMatchObject({ status: 403, errorCode: 'FORBIDDEN' });
+      expect(event.routeTemplate).toBeUndefined();
+    });
+
+    it('req.route still reads and writes normally for the app', async () => {
+      const { app } = nestedApp();
+      let seen: unknown;
+      const router = express.Router();
+      router.get('/:id', (req: { route: { path: string } }, res: Res) => {
+        seen = req.route.path;
+        res.status(200).json({});
+      });
+      app.use('/r', router);
+      await request(app).get('/r/1').expect(200);
+      expect(seen).toBe('/:id');
+    });
+  });
+
   it('records exactly one event per request (finish + close)', async () => {
     const { app, client } = buildApp(express);
     await request(app).get('/me').expect(200);

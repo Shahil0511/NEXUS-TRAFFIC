@@ -22,6 +22,8 @@ folder before touching the code, read this one.
 > **Hard rule:** never create, edit or delete anything in `D:\server` (the other teams' projects).
 > We publish an API + guide; *they* wire it in. The one exception is `D:\server\EBO_SALES` (the
 > user's own app, integrated by us as the reference integration — [ADR 0003](decisions/0003-ebo-sales-reference-integration.md)).
+> For the owner's sanitization pass (2026-12-17) every app except `fast-fashion-analysis-master` and
+> `Libas_Reporting-main` may be edited, with no auth work ([ADR 0023](decisions/0023-libas-apps-sanitization-pass.md)).
 
 ## Reading order
 

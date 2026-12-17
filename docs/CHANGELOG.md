@@ -15,6 +15,38 @@ The public contract other teams integrate against (`docs/integration/`, publishe
 
 Format: newest first. Dates are IST.
 
+## v1 — 2026-12-17 (reference snippets, SDK and diagnostics fixes)
+
+Nothing changes on the wire: every field, limit and response stays as it was. The reference code
+other teams copy had two bugs, and the Integration page now says more about two refusals.
+
+**Fixed — re-copy the snippet** (`docs/snippets/express-cjs.js`, `express-esm.ts`,
+`fastapi_nexus_asgi.py`; `sdkVersion` stays `1.1.0`, `@nexus/express` stays `1.1.0`)
+
+- **Express route template on errors.** When a handler or validator called `next(err)` inside a
+  nested router and an app-level error handler answered, the event was filed under the wrong
+  template (the router's mount was lost: `GET /logistic-ops` or `GET /:id` instead of
+  `GET /logistic-ops/shipments/:shipmentId`). The Express snippets and `@nexus/express` now remember
+  the router mount at the moment Express matches the route (`recordRouteMatches`, used by
+  `routeTemplateOf`). Successful requests keep exactly the template they had.
+- **Methods outside the contract are not sent.** The snippets sent every HTTP method as is, so
+  `PROPFIND` / `MKCOL` / `TRACE` from scanners or Office clients came back as `INVALID_EVENT` on
+  `method`. They now skip anything that is not `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` or
+  `OPTIONS` (`@nexus/express` already did). The request itself is untouched.
+
+Apps that vendor a snippet should replace their copy with the new file (keep their own options).
+
+**Changed (server side, nothing to do for senders)**
+
+- **PII detector:** a UUID whose middle groups are all digits (`3f9c2b1e-2345-4002-8000-…`) is no
+  longer counted or redacted as an Aadhaar number in paths, route templates, `requestId` or
+  `release`. Real Aadhaar numbers are found exactly as before.
+- **Rejection reasons:** `EVENT_TIME_OUT_OF_RANGE` rows now name the side — `occurredAt.future` or
+  `occurredAt.past` (was `occurredAt`); browser `ORIGIN_NOT_ALLOWED` rows name the kind of origin
+  refused — `origin.null`, `origin.absent`, `origin.sameOrigin`, `origin.sameHostHttp`,
+  `origin.sameHostOtherPort`, `origin.loopback`, `origin.privateIp`, `origin.other` (was empty). The
+  origin itself is never stored. Rows recorded before today keep their old values.
+
 ## v1 — 2026-11-24 (dashboard read change)
 
 Nothing changes on the wire: every field, limit and response stays as it was, and stored events are

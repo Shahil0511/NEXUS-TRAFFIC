@@ -19,6 +19,7 @@ import {
   ERROR_CODES,
   INGEST_CONTRACT_VERSION,
   INGEST_HEADERS,
+  ORIGIN_CLASS_SCHEMA_PATHS,
   ROUTES,
   SDK_DEFAULTS,
   sdkRemoteConfigSchema,
@@ -730,11 +731,11 @@ describe.skipIf(!RUN_DB_TESTS)('Phase A e2e: config, pre-auth CORS and ingest di
       source: 'browser',
       sdk: '',
       code: ERROR_CODES.ORIGIN_NOT_ALLOWED,
-      schema_path: '',
+      schema_path: ORIGIN_CLASS_SCHEMA_PATHS.other, // the CLASS of https://evil.example, never the origin
       rejected: expect.any(Number),
     });
     const text = JSON.stringify(rows);
-    expect(text).not.toMatch(/origin is not allowed|expected|Invalid/i);
+    expect(text).not.toMatch(/origin is not allowed|expected|Invalid|evil/i);
   });
 
   it('a replay never uses the SSO cookie and records no SSO outcome', async () => {

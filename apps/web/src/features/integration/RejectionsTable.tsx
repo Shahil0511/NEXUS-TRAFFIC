@@ -3,7 +3,7 @@ import type { RejectionReasonDto } from '@nexus/shared';
 import { DataTable, type DataTableColumn } from '@/components/DataTable';
 import { EMPTY_VALUE, formatInteger } from '@/lib/format';
 
-import { REJECTION_CODE_COPY, SOURCE_LABELS } from './integrationCopy';
+import { REJECTION_CODE_COPY, rejectionFieldHint, SOURCE_LABELS } from './integrationCopy';
 
 const COLUMNS: DataTableColumn<RejectionReasonDto>[] = [
   {
@@ -22,8 +22,17 @@ const COLUMNS: DataTableColumn<RejectionReasonDto>[] = [
   {
     id: 'field',
     header: 'Field',
-    // The normalised zod path (never the message) — ingested-shaped text, shown as text only.
-    cell: (row) => <span className="font-mono text-xs">{row.schemaPath ?? EMPTY_VALUE}</span>,
+    // The normalised zod path (never the message) — ingested-shaped text, shown as text only. The
+    // fixed values (time-window side, origin class) get a plain-English hint underneath.
+    cell: (row) => {
+      const hint = rejectionFieldHint(row.schemaPath);
+      return (
+        <span className="block">
+          <span className="block font-mono text-xs">{row.schemaPath ?? EMPTY_VALUE}</span>
+          {hint && <span className="block text-2xs leading-relaxed text-muted-foreground">{hint}</span>}
+        </span>
+      );
+    },
   },
   {
     id: 'source',

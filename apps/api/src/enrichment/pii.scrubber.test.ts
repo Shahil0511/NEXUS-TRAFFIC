@@ -1,4 +1,4 @@
-import { PII_IDENTIFIER_REDACTION, TOOL_NAME_PATTERN } from '@nexus/shared';
+import { isVerhoeffValid, PII_IDENTIFIER_REDACTION, TOOL_NAME_PATTERN } from '@nexus/shared';
 import { describe, expect, it } from 'vitest';
 
 import { invalidAadhaar, verhoeffAadhaar } from '../../test/ingest-fixtures';
@@ -39,6 +39,73 @@ describe('PiiScrubber.scrubPathLike (strict)', () => {
   it('a token is never longer than the match it replaces', () => {
     const input = '/a/x@y.co/ABCPE1234F/+919876543210';
     expect(scrubber.scrubPathLike(input).value.length).toBeLessThanOrEqual(input.length);
+  });
+});
+
+describe('strict Aadhaar vs UUIDs (path-like fields and opaque ids)', () => {
+  // Middle groups all digits. Each 4-4-4 digit window marked below passes Verhoeff, so the strict
+  // rule alone would redact it as an Aadhaar.
+  const DIGIT_UUIDS = [
+    '3f9c2b1e-2345-4002-8000-a1b2c3d4e5f6', // groups 2-3-4 (2345-4002-8000)
+    'c0ffee11-abcd-4005-9123-6000ab12cd34', // groups 3-4 + head of 5 (4005-9123-6000)
+    'abcd2008-5678-4321-89ab-0123456789ef', // tail of 1 + groups 2-3 (2008-5678-4321)
+    '7d1e9a04-1234-4567-8901-234567890123', // every group after the first is digits (no window starts 2-9 here)
+  ];
+  const REAL_DASHED = `${AADHAAR.slice(0, 4)}-${AADHAAR.slice(4, 8)}-${AADHAAR.slice(8)}`;
+  const REAL_ENCODED = `${AADHAAR.slice(0, 4)}%20${AADHAAR.slice(4, 8)}%20${AADHAAR.slice(8)}`;
+
+  it('the fixtures really pass Verhoeff in a digit window (the bug they reproduce)', () => {
+    expect(isVerhoeffValid('234540028000')).toBe(true);
+    expect(isVerhoeffValid('400591236000')).toBe(true);
+    expect(isVerhoeffValid('200856784321')).toBe(true);
+  });
+
+  it.each(DIGIT_UUIDS)('a uuid with digit groups is not an Aadhaar: %s', (uuid) => {
+    for (const input of [`/orders/${uuid}`, `/orders/${uuid.toUpperCase()}/items`, `/a/${uuid}?x=1`]) {
+      expect(scrubber.scrubPathLike(input), input).toEqual({ value: input, kinds: [] });
+    }
+    expect(scrubber.scrubOpaqueId(uuid)).toEqual({ value: uuid, kinds: [] });
+    expect(scrubber.scrubOpaqueId(`req-${uuid}`)).toEqual({ value: `req-${uuid}`, kinds: [] });
+  });
+
+  it('random v4 uuids with all-digit middle groups are never flagged (seeded, so repeatable)', () => {
+    let seed = 20261217; // mulberry32
+    const next = (n: number) => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) % n;
+    };
+    const hex = '0123456789abcdef';
+    const digits = (n: number) => Array.from({ length: n }, () => String(next(10))).join('');
+    const hexes = (n: number) => Array.from({ length: n }, () => hex[next(16)]).join('');
+    let wouldHaveBeenFlagged = 0;
+    for (let i = 0; i < 500; i += 1) {
+      const [g2, g3, g4] = [digits(4), `4${digits(3)}`, `${8 + (i % 2)}${digits(3)}`];
+      const uuid = `${hexes(8)}-${g2}-${g3}-${g4}-${hexes(12)}`;
+      if (/^[2-9]/.test(g2) && isVerhoeffValid(`${g2}${g3}${g4}`)) wouldHaveBeenFlagged += 1;
+      expect(scrubber.scrubOpaqueId(uuid).kinds, uuid).toEqual([]);
+      expect(scrubber.scrubPathLike(`/x/${uuid}`).kinds, uuid).toEqual([]);
+    }
+    expect(wouldHaveBeenFlagged).toBeGreaterThan(10); // the sample really contains Verhoeff-valid windows
+  });
+
+  it.each([
+    [`/kyc/${REAL_DASHED}`, '/kyc/:aadhaar'],
+    [`/kyc/${REAL_ENCODED}`, '/kyc/:aadhaar'],
+    [`/kyc/name ${REAL_DASHED}`, '/kyc/name :aadhaar'],
+    [`/kyc/a%2F${REAL_DASHED}/x`, '/kyc/a%2F:aadhaar/x'],
+    [`/kyc/a%3A${REAL_DASHED}`, '/kyc/a%3A:aadhaar'],
+    [`/kyc/${REAL_DASHED}/3f9c2b1e-2345-4002-8000-a1b2c3d4e5f6`, '/kyc/:aadhaar/3f9c2b1e-2345-4002-8000-a1b2c3d4e5f6'],
+  ])('a real Aadhaar in a path is still found: %s', (input, value) => {
+    expect(scrubber.scrubPathLike(input)).toEqual({ value, kinds: ['aadhaar'] });
+  });
+
+  it('a real Aadhaar in a request id is still found, also next to a uuid-like prefix', () => {
+    expect(scrubber.scrubOpaqueId(`kyc-${REAL_DASHED}`).kinds).toEqual(['aadhaar']);
+    expect(scrubber.scrubOpaqueId(REAL_DASHED).kinds).toEqual(['aadhaar']);
+    // 8 hex + '-' + the number: not a uuid (no 12-hex tail), so it is still an Aadhaar
+    expect(scrubber.scrubOpaqueId(`abcdef12-${REAL_DASHED}`).kinds).toEqual(['aadhaar']);
   });
 });
 

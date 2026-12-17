@@ -55,7 +55,8 @@ It runs in **two passes**:
 
 1. **Before** we compute endpoint and page ids, on the text you sent. In paths the patterns are
    strict, so ordinary ids survive: a phone number needs `+91` (or `%2B91`), an Aadhaar number needs
-   separators (`1234 5678 9012`), GSTIN and Aadhaar must pass their checksums. In free text
+   separators (`1234 5678 9012`), GSTIN and Aadhaar must pass their checksums, and digit groups
+   inside a UUID (`3f9c2b1e-2345-4002-8000-a1b2c3d4e5f6`) are never an Aadhaar number. In free text
    (labels, props, tool names) the patterns are looser: a bare 10-digit mobile number or a 12-digit
    Aadhaar number is found too.
 2. **After** the ids, on the **stored** `path` and `referrerPath` only: a whole path segment that is

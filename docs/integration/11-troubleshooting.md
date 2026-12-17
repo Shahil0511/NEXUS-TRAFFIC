@@ -20,7 +20,7 @@ Start with the HTTP status and the `error.code`; quote the `requestId` when you 
 | `401` | `INVALID_API_KEY` | unknown, expired or revoked key | copy errors (whitespace, quotes); ask for a new key if it was rotated |
 | `403` | `WRONG_KEY_TYPE` | a publishable key on the server endpoint | the backend needs the `nx_sk_` key |
 | `403` | `SECRET_KEY_EXPOSED` | a secret key was sent to the browser endpoint | treat the key as leaked: get a new one, rotate, use the `nx_pk_` key in the browser |
-| `403` | `ORIGIN_NOT_ALLOWED` | the page's `Origin` is not registered for your app | ask us to add the origin (scheme + host + port) |
+| `403` | `ORIGIN_NOT_ALLOWED` | the page's `Origin` is not registered for your app | ask us to add the origin (scheme + host + port); the Integration page's rejection field says what kind of origin it was (`origin.loopback` = a localhost page, `origin.sameHostHttp` = an `http://` link, `origin.null` = a sandboxed iframe or `file://`, …) |
 | `403` | `APP_DISABLED` | the app is switched off on our side | contact us |
 | `403` | `BROWSER_INGEST_DISABLED` | browser tracking is off for this app — the **kill switch** on the Apps page | contact us; the reference tracker stops itself until it is switched back on |
 | `429` | `RATE_LIMITED` on every key from one IP | more than {{RATE_IP_FAILURES_PER_MIN}} failed key checks per minute from that IP — only {{IP_FAILURE_CODES}} count | fix the key or register the page origin; a disabled or killed app never triggers this |
@@ -37,7 +37,7 @@ this.
 | `415 UNSUPPORTED_MEDIA_TYPE` | server endpoint without `Content-Type: application/json` | set the header |
 | `429 RATE_LIMITED` | more than {{RATE_SERVER_PER_MIN}} requests/minute for one key | you are sending one request per event — batch instead |
 | `rejected: INVALID_EVENT` | a field breaks the contract; the message names it | compare with the table in [chapter 2](02-server-contract.md) |
-| `rejected: EVENT_TIME_OUT_OF_RANGE` | **clock skew** (server clock wrong), timestamps without `Z`/offset interpreted as wrong time, or a queue replayed after days | enable NTP; always send `Z` or an offset; drop events older than {{MAX_BACKDATE_DAYS}} days |
+| `rejected: EVENT_TIME_OUT_OF_RANGE` | **clock skew** (server clock wrong), timestamps without `Z`/offset interpreted as wrong time, or a queue replayed after days — the Integration page's field tells which: `occurredAt.future` or `occurredAt.past` | enable NTP; always send `Z` or an offset; drop events older than {{MAX_BACKDATE_DAYS}} days |
 | `rejected: PATH_OUTSIDE_APP` | browser path without your base path | include the base path (`usePathname()` omits it in Next.js) |
 | `warnings: FIELD_DROPPED` on `ip` | not an IP address (e.g. a hostname or `unknown`) | send only resolved addresses (chapter 6) |
 | `warnings: FIELD_DROPPED` on `userEmail` | not an email (user id, name, `null` as a string) | send the verified email or omit the field |

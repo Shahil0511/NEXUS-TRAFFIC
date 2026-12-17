@@ -717,6 +717,7 @@ describe('IngestService server diagnostics', () => {
         { ...serverEvent(), status: 1 },
         { ...serverEvent(), method: 'SECRET-VALUE' },
         serverEvent({ occurredAt: '2026-09-20T00:00:00.000Z' }),
+        serverEvent({ occurredAt: '2026-10-01T10:06:00.000Z' }),
         poison,
       ],
       { sdk: '@nexus/express@1.1.0' },
@@ -729,7 +730,9 @@ describe('IngestService server diagnostics', () => {
     expect(rows).toEqual([
       { source: 'server', sdk, code: 'INVALID_EVENT', schemaPath: 'status', rejected: 2 },
       { source: 'server', sdk, code: 'INVALID_EVENT', schemaPath: 'method', rejected: 1 },
-      { source: 'server', sdk, code: 'EVENT_TIME_OUT_OF_RANGE', schemaPath: 'occurredAt', rejected: 1 },
+      // the side of the window: an old queue (past) vs a fast sender clock (future)
+      { source: 'server', sdk, code: 'EVENT_TIME_OUT_OF_RANGE', schemaPath: 'occurredAt.past', rejected: 1 },
+      { source: 'server', sdk, code: 'EVENT_TIME_OUT_OF_RANGE', schemaPath: 'occurredAt.future', rejected: 1 },
       { source: 'server', sdk, code: 'DB_CONSTRAINT', schemaPath: 'api_requests_path_check', rejected: 1 },
     ]);
     expect(JSON.stringify(rows)).not.toMatch(/SECRET|expected|violates/);

@@ -18,6 +18,82 @@ date, what was done, files touched, what's next, known issues.
 
 ---
 
+## 2026-12-17 — Sanitization pass, our side: snippet route template on errors, contract methods, UUID-safe Aadhaar, rejection classes (ADR 0024)
+
+From the 2026-12-17 production audit ([ADR 0023](decisions/0023-libas-apps-sanitization-pass.md)). No migration, no DB.
+
+**Done**
+- **Route template on errors** (`@nexus/express` `src/route-match.ts` new: `recordRouteMatches`, `matchedBaseUrl`;
+  `build-event.ts` `routeTemplateOf(req, basePath, match?)`, `RequestStart.routeMatches`; `middleware.ts`): an
+  accessor on `req.route` snapshots `req.baseUrl` when Express assigns the route, so `next(err)` from nested routers
+  answered by an app-level error handler keeps `/logistic-ops/shipments/:shipmentId`. Same code in
+  `docs/snippets/express-cjs.js` and `express-esm.ts`. Tests on Express 4.22.3 AND 5.2.1: `middleware.test.ts`
+  (handler next(err), validator next(err), thrown error, success unchanged, basePath, error before any route → no
+  template), `route-match.test.ts`, and `snippets.express.test.ts` (both snippets run in real Express 4 and 5).
+  Checked: the new tests fail without the snapshot (8 in middleware, 6 on the HEAD snippets).
+- **Contract methods only** in the three snippets (`CONTRACT_METHODS`; FastAPI too). `sdkVersion` stays `1.1.0`.
+  Contract tests: PROPFIND / MKCOL / TRACE / CONNECT not sent, every contract method sent, lists equal
+  `HTTP_METHOD_VALUES` (`packages/node/src/snippets-payload.contract.test.ts`).
+- **Aadhaar vs UUID** (`PII_UUID_TOKEN_SOURCE` in shared `pii.ts`; `PiiScrubber` strict passes skip an Aadhaar match
+  inside a UUID token). The Aadhaar source is unchanged. Tests: Verhoeff-valid digit-group UUIDs (3 windows), 500
+  seeded random v4 UUIDs (> 10 of them Verhoeff-valid), real numbers dashed / `%20`-separated / after `%2F`, `%3A`,
+  a space, next to a UUID, in request ids.
+- **Rejection classes** (shared `EVENT_TIME_SIDE_VALUES` / `EVENT_TIME_SCHEMA_PATHS`, `ORIGIN_CLASS_VALUES` /
+  `ORIGIN_CLASS_SCHEMA_PATHS`; `EventTimeGuard.outOfRangeSide`; `IngestService` `rejectOutOfRange`;
+  `domain/origin-class.ts` `originClassOf`; `rejectionRecorderMiddleware(…, publicOrigin)` wired in `container.ts`).
+  `FIXED_SCHEMA_PATHS` keeps only `PATH_OUTSIDE_APP`. Web: `rejectionFieldHint` + plain hint under the Field column of
+  `RejectionsTable`. DB e2e test `ingest.integration.test.ts` updated to `origin.other` (not run: no DB).
+- Docs: `docs/CHANGELOG.md` (2026-12-17: re-copy the snippet), guide 05, 08, 10, 11, `packages/express/README.md`;
+  ai-context 03, 07, ADR 0024 (+ "amended by" lines in ADR 0010 and 0013). `docs/dist` is not tracked → no rebuild.
+
+**Gates** `npm run typecheck` (exit 0), `npm test` (exit 0; api 1324 passed / 296 skipped DB tests). Not run:
+`test:db` (no database, by rule).
+
+**Apps (ADR 0023, same day)** — fixed and, after typecheck / tests / build, committed and pushed to each app's
+`main` (owner: "build ho raha to push kar do main pe"); the owner's own uncommitted edits stay out of the commits.
+- Fixed snippet copied verbatim into stockapp, EBO_SALES (FastAPI, `ruff format`ed), EBO_STOCK_AUDIT, finance-tool,
+  Finance_recon, agreementvault; ClickPOST's hand-copied middleware got the two fixes ported.
+- 30 s limits → 55 s DB statement limit (stockapp, EBO_SALES, STA, ClickPOST lookup; under the gateway's nginx-default 60 s) and Next
+  `experimental.proxyTimeout` 75 s; statement timeout → `504 QUERY_TIMEOUT`, busy/unreachable DB → `503 DB_BUSY`
+  (+ `Retry-After`), both sent to Nexus; an 8 s "taking a little longer, browse meanwhile" notice and a "your data is
+  ready" toast in every app's UI.
+- Per-app error fixes: stockapp single-day `first_date::date =` predicates → index-friendly ranges; ClickPOST NULL
+  order id crash and framework 4xx returned as 500; finance-tool stops loading all 19 reports at start-up and keeps
+  data-status results long enough; EBO Audit refuses a duplicate re-upload (409) and shows "still processing" when
+  the gateway cuts an upload; Finance_recon export/Ask-AI release their DB connection when the user leaves.
+- Git history: the shared DB password (stockapp, Finance_recon) and a Nexus key pair in an `.env.example`
+  (EBO_STOCK_AUDIT) removed with `git filter-repo`, values unchanged (owner's choice).
+
+**Open**
+- Server `.env`: EBO_SALES and stockapp honour `DB_STATEMENT_TIMEOUT_MS`; if the server still says 30000 the new
+  limit never applies — owner to check.
+- GitHub may still serve an old commit by its hash from its cache (no pull-request refs exist); a full purge needs
+  GitHub support. Copies cloned before 2026-12-17 still hold the old history.
+- Server checkouts of stockapp and Finance_recon need `git fetch` + `git reset --hard origin/main` once (the
+  EBO_STOCK_AUDIT runner already does that).
+- Finance_recon frontend: `next build` (Turbopack) fails on this Windows machine at `next/font/google`, in a file we
+  did not touch; `next build --webpack` passes. The server builds in Linux Docker.
+- An Aadhaar right after a `%20` byte (`name%202345-6789-0124`) is still not found by the strict rule (pre-existing).
+- Prettier reports these files as non-conforming, as they already were at HEAD; not reformatted.
+
+---
+
+## 2026-12-16 — Today's link-analytics data deleted (owner's request)
+
+Owner asked to delete today's data of `link-analytics` only ("dhyan se sirf link analytics ka"). Done from the dev
+machine on production, read-only preview first, then guarded transactions (`app_id` = `link-analytics`, window
+`2026-12-15T18:30:00Z` (16 Dec 00:00 IST) → a fixed cutoff, COMMIT only when each DELETE count equals the count just
+before it):
+- 11:31:42 UTC: `api_requests` 3,616, `web_events` 837, `ingest_counters` 10, `sso_cookie_outcomes` 6 rows.
+- 11:32:03 UTC re-run for rows that arrived during/after the first run: 4, 6, 2, 1 rows.
+- `anonymous_hits`, `ingest_rejections`, `pii_detections` had nothing for the app today. Older link-analytics rows
+  (before 16 Dec IST: 1,375 API calls, 891 web events) and every other app untouched.
+
+**Open**
+- The app is still sending data (one person, prod), so new rows for today keep arriving after 11:32 UTC.
+
+---
+
 ## 2026-12-10 — Logo to the portal home; custom range as a calendar of days
 
 Owner asks: the logo leads to https://nexus.libas.in/; the date filter is a calendar with no time.
